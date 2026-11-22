@@ -58,7 +58,7 @@
         },
         {
             "name": "keyword.control.return.cpp",
-            "match": "\\bexit\\b"
+            "match": "(?<![\\w.:])exit\\b(?![ \\t]*\\()"
         }
     ],
     "repository": {
@@ -139,3 +139,4 @@
         }
     }
 }
+
