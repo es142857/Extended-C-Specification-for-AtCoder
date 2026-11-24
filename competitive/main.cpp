@@ -5,25 +5,24 @@ using namespace std;using ll=long long;using ull=unsigned long long;using ui=uns
 void solve(){
 #line 1 "main.ecpp"
 #line 1 "main.ecpp"
-auto mx=5001;
-#line 1 "main.ecpp"
-struct E{int u;int v;int a;ll b;};
+auto[n,d]=([&](auto&&__u){if constexpr(requires{__u[0];__u[1];}){return std::tuple{__u[0],__u[1]};}else{return std::forward<decltype(__u)>(__u);};})(([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(stoi(th));});})((input(2))));
 #line 2 "main.ecpp"
-auto[n,m,s]=([&](auto&&__u){if constexpr(requires{__u[0];__u[1];__u[2];}){return std::tuple{__u[0],__u[1],__u[2]};}else{return std::forward<decltype(__u)>(__u);};})(([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(stoi(th));});})((input(3))));
-#line 2 "main.ecpp"
-chmin(s,mx-1);
+auto dp=vec(n,vec{0,inf,inf});
 #line 3 "main.ecpp"
-auto g=Graph<ll>(n*mx);
-#line 3 "main.ecpp"
-auto e=vec<E>();
+for(int __p1=0,__e1=(d);__p1<__e1;++__p1){
 #line 4 "main.ecpp"
-for(int __p1=0,__e1=(m);__p1<__e1;++__p1){auto[u,v,a,b]=([&](auto&&__u){if constexpr(requires{__u[0];__u[1];__u[2];__u[3];}){return std::tuple{__u[0],__u[1],__u[2],__u[3]};}else{return std::forward<decltype(__u)>(__u);};})(([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(stoll(th));});})((input(4))));([&](auto&&__r)->decltype(auto){return __d_append(std::forward<decltype(__r)>(__r),typename std::remove_cvref_t<decltype(__r)>::value_type{u-1,v-1,a,b});})(e);}
+auto a=([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(stoi(th));});})((input(n)));
 #line 5 "main.ecpp"
-#line 5 "main.ecpp"
-auto d=vec<int>(n);
-#line 5 "main.ecpp"
-auto c=d;
-#line 5 "main.ecpp"
-for(int i=0,__e2=(n);i<__e2;++i)([&](auto&&__u){if constexpr(requires{__u[0];__u[1];}){c[i]=__u[0];d[i]=__u[1];}else{c[i]=std::get<0>(__u);d[i]=std::get<1>(__u);};})(([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(stoi(th));});})((input(2))));
+auto ndp=vec(n+1,vec(3,inf));
 #line 6 "main.ecpp"
-for(auto&&__g1=(e);auto[u,v,a,b]:__g1)for(int i=(a),__e3=(mx);i<__e3;++i)([&](auto&&__r)->decltype(auto){return __d_add(std::forward<decltype(__r)>(__r),u*mx+i,v*mx+i-a,b,0);})(g),([&](auto&&__r)->decltype(auto){return __d_add(std::forward<decltype(__r)>(__r),v*mx+i,u*mx+i-a,b,0);})(g);}
+auto mn=my_min(([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(my_min(th));});})((dp)));
+#line 7 "main.ecpp"
+for(int i=0,__e2=(n);i<__e2;++i)chmin(ndp[i][1],a[i]+mn);
+#line 8 "main.ecpp"
+for(int i=0,__e3=(n);i<__e3;++i)for(int j=0,__e4=(3);j<__e4;++j)chmin(ndp[i][my_min(j+1,2)],dp[i][j]+(a[i]/10)*vec{10,9,7}[j]);
+#line 9 "main.ecpp"
+swap(dp,ndp);
+#line 10 "main.ecpp"
+;}
+#line 11 "main.ecpp"
+print(my_min(([&](auto&&__r)->decltype(auto){return __d_map(std::forward<decltype(__r)>(__r),[&](auto&&__v)->decltype(auto){auto&&th=std::forward<decltype(__v)>(__v);return(my_min(th));});})((dp))));}

@@ -254,6 +254,14 @@ numbers = map(int, input(n))       // map(stoi, input(n))
 large = map(ll, input(n))          // map(stoll, input(n))
 ```
 
+`min` and `max` in the function position use ECPP's container-aware
+overloads, so nested containers can be reduced directly:
+
+```cpp
+row_minima = map(min, table)
+answer = min(row_minima)
+```
+
 Inside a `map` expression, the reserved name `th` means the current element.
 It provides an implicit-lambda shorthand:
 
@@ -1041,6 +1049,7 @@ inside `solve`.
 Only one separator is allowed, and it cannot be combined with an explicit
 `void solve()` definition. The VS Code grammar highlights the separator in
 red so the global/body boundary remains visible.
+
 
 
 
