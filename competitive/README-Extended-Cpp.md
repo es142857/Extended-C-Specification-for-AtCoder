@@ -689,6 +689,13 @@ joined = left + right
 // {1, 2, 3, 4}
 ```
 
+## Longest increasing subsequence
+
+`LIS(values)` returns the length of the longest strictly increasing subsequence
+of a vector. It returns zero for an empty vector and compares elements using
+only `operator<`. For example, `LIS(vec{3, 1, 2, 2, 4})` returns `3`.
+It takes O(n log n) time and O(n) auxiliary space.
+
 ## Zipping vectors
 
 `zip(a, b)` pairs elements at the same index and returns a
