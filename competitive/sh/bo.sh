@@ -4,14 +4,26 @@ set -euo pipefail
 ROOT=/home/soyuz/competitive
 MODE=run
 EMBED_ACL=false
+TIME_LIMIT=
+mode_given=false
+usage() {
+    echo "Usage: bo [-a] [-t | seconds] [run|build|translate|term]" >&2
+    exit 2
+}
 for argument in "$@"; do
     if [[ "$argument" == "-a" ]]; then
         EMBED_ACL=true
-    elif [[ "$MODE" == "run" ]]; then
+    elif [[ "$argument" == "-t" ]]; then
+        [[ -z "$TIME_LIMIT" ]] || usage
+        TIME_LIMIT=2
+    elif [[ "$argument" =~ ^[0-9]{1,9}(\.[0-9]{1,6})?$ && "$argument" =~ [1-9] ]]; then
+        [[ -z "$TIME_LIMIT" ]] || usage
+        TIME_LIMIT=$argument
+    elif [[ "$argument" =~ ^(run|build|translate|term)$ ]] && ! $mode_given; then
         MODE=$argument
+        mode_given=true
     else
-        echo "Usage: bo [-a] [run|build|translate|term]" >&2
-        exit 2
+        usage
     fi
 done
 cd "$ROOT"
@@ -83,6 +95,15 @@ fi
 
 printf "\rCompiled successfully.    \n"
 
+run_solution() {
+    local status=0
+    ECPP_TIME_LIMIT="$TIME_LIMIT" ./a.out || status=$?
+    if [[ -n "$TIME_LIMIT" && "$status" -eq 124 ]]; then
+        printf '[TLE] Time limit: %s s per testcase\n' "$TIME_LIMIT" >&2
+    fi
+    return "$status"
+}
+
 if [[ "$MODE" == "build" ]]; then
     exit 0
 fi
@@ -91,7 +112,7 @@ if [[ "$MODE" == "term" ]]; then
     echo "moving on to execution"
     sleep 0.2
     echo "======================="
-    ./a.out
+    run_solution
     exit 0
 fi
 
@@ -105,7 +126,7 @@ sleep 0.2
 echo "======================="
 
 : > out.txt
-./a.out < in.txt > out.txt
+run_solution < in.txt > out.txt
 
 if [[ -f judge.py ]]; then
     if python3 judge.py; then
@@ -114,5 +135,7 @@ if [[ -f judge.py ]]; then
         else
             "$ROOT/sh/cp.sh"
         fi
+    elif [[ -n "$TIME_LIMIT" ]]; then
+        exit 1
     fi
 fi

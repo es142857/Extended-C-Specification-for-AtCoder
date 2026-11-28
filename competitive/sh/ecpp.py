@@ -3695,7 +3695,7 @@ def specialize_local_mode(source: str, judge: bool | None) -> str:
     source, count = conditional.subn(
         lambda item: item.group("judge" if judge else "submit"), source
     )
-    if count != 1:
+    if count == 0:
         raise TranslationError("could not specialize LOCAL main block")
     if judge:
         source = source.replace("if constexpr(!local)return;", "")

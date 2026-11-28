@@ -13,6 +13,10 @@
 
 - `bo`: translate, build, run, and judge; after `[AC]`, copy a submission that
   uses `#include<atcoder/all>`
+- `bo -t` enforces a 2-second wall-clock limit per test case. A positive
+  number in seconds, as in `bo 3.0`, sets a custom limit.
+- `cp -t` and `cp 3.0` run the same timed local tests and copy the submission
+  only after all cases pass. Both commands accept `-a` alongside the limit.
 - `bo -a`: run the same local test and, after `[AC]`, copy a self-contained
   submission with the minified ACL embedded
 - `init`: clear contest working files, then clear the terminal without a
