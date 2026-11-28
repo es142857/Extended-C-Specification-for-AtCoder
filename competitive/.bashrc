@@ -15,7 +15,3 @@ cp() {
 init() {
     /home/soyuz/competitive/sh/init.sh
 }
-
-gen() {
-    python3 generator.py > in.txt
-}

@@ -50,3 +50,4 @@ if command -v gh >/dev/null; then
     exec git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push
 fi
 exec git push
+clear
