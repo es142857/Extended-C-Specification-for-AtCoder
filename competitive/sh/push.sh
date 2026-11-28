@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# > 1 )) || [[ ${1-} == -* ]]; then
-    echo 'Usage: commit ["commit message"]' >&2
+    echo 'Usage: push ["commit message"]' >&2
     exit 2
 fi
 
@@ -12,7 +12,7 @@ message=${1:-Update Extended C++ workspace}
 cd "$repo"
 
 if ! git diff --quiet || ! git diff --cached --quiet; then
-    echo 'commit: the Git checkout has tracked changes. Resolve them before syncing.' >&2
+    echo 'push: the Git checkout has tracked changes. Resolve them before syncing.' >&2
     exit 1
 fi
 
@@ -26,7 +26,7 @@ while IFS= read -r path; do
     source_path="$live/${path#competitive/}"
     [[ -f "$source_path" ]] || continue
     if [[ $(realpath -e -- "$source_path") != "$source_path" ]]; then
-        echo "commit: skipping linked file $path" >&2
+        echo "push: skipping linked file $path" >&2
         continue
     fi
     paths+=("$path")
@@ -41,6 +41,12 @@ done
 
 if (( ${#paths[@]} == 0 )) || git diff --quiet -- "${paths[@]}"; then
     echo 'No changes to commit.'
-    exit 0
+else
+    git commit --only -m "$message" -- "${paths[@]}"
 fi
-git commit --only -m "$message" -- "${paths[@]}"
+
+# Reuse the GitHub CLI login without changing Git's credential configuration.
+if command -v gh >/dev/null; then
+    exec git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push
+fi
+exec git push

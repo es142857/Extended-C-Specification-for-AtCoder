@@ -13,8 +13,8 @@
 
 - `bo`: translate, build, run, and judge; after `[AC]`, copy a submission that
   uses `#include<atcoder/all>`
-- `commit ["message"]` copies existing tracked files from the WSL workspace
-  into the Git checkout and commits the changes locally. It skips test I/O,
+- `push ["message"]` copies existing tracked files from the WSL workspace
+  into the Git checkout, commits changes, and pushes to GitHub. It skips test I/O,
   clipboard contents, Python caches, and untracked files.
 - Local runs with `bo` enforce a 2-second wall-clock limit per test case by
   default. A positive number in seconds, as in `bo 3.0`, sets a custom limit.
