@@ -262,14 +262,6 @@ numbers = map(int, input(n))       // map(stoi, input(n))
 large = map(ll, input(n))          // map(stoll, input(n))
 ```
 
-`min` and `max` in the function position use ECPP's container-aware
-overloads, so nested containers can be reduced directly:
-
-```cpp
-row_minima = map(min, table)
-answer = min(row_minima)
-```
-
 Inside a `map` expression, the reserved name `th` means the current element.
 It provides an implicit-lambda shorthand:
 
@@ -697,13 +689,6 @@ joined = left + right
 // {1, 2, 3, 4}
 ```
 
-## Longest increasing subsequence
-
-`LIS(values)` returns the length of the longest strictly increasing subsequence
-of a vector. It returns zero for an empty vector and compares elements using
-only `operator<`. For example, `LIS(vec{3, 1, 2, 2, 4})` returns `3`.
-It takes O(n log n) time and O(n) auxiliary space.
-
 ## Zipping vectors
 
 `zip(a, b)` pairs elements at the same index and returns a
@@ -811,15 +796,11 @@ A short aggregate declaration uses comma-separated fields inside braces:
 using Person = {str name, int age, int id}
 // struct Person { str name; int age; int id; };
 
-using Edge = {int u, v, a, ll cost}
-// struct Edge { int u; int v; int a; ll cost; };
-
 person = Person{"Alice", 20, 1}
 ```
 
 Template field types may contain their own commas, such as
-`pair<int, int> position`. A field containing only a name inherits the type of
-the preceding field; writing a new type changes the inherited type from there.
+`pair<int, int> position`.
 
 The walrus operator `name := expression` assigns the expression to `name` and
 leaves `name` as the value of that parenthesized expression. A new name is
@@ -1064,8 +1045,6 @@ inside `solve`.
 Only one separator is allowed, and it cannot be combined with an explicit
 `void solve()` definition. The VS Code grammar highlights the separator in
 red so the global/body boundary remains visible.
-
-
 
 
 

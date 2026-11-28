@@ -12,4 +12,3 @@ rm -f -- "$ROOT/main_temporary.cpp"
 : > "$ROOT/generator.py"
 rm -f -- "$ROOT/a.out"
 clear
-
