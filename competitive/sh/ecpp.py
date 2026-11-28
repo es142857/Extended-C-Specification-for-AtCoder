@@ -3735,6 +3735,7 @@ def translate(
     include_line_directives: bool = True,
     judge_mode: bool | None = None,
     acl_include: bool = False,
+    submit_timeout_us: int | None = None,
 ) -> str:
     sources = {
         "preamble.ecpp": preamble.read_text(encoding="utf-8"),
@@ -3743,10 +3744,23 @@ def translate(
     sources["preamble.ecpp"], embedded_acl = extract_embedded_acl(
         sources["preamble.ecpp"]
     )
-    record_preamble = translate_braced_type_lists(
-        translate_record_aliases(
-            specialize_local_mode(sources["preamble.ecpp"], judge_mode)
+    preamble_source = specialize_local_mode(sources["preamble.ecpp"], judge_mode)
+    if submit_timeout_us is not None:
+        seconds, microseconds = divmod(submit_timeout_us, 1_000_000)
+        preamble_source, count = re.subn(
+            r'(?m)^solve\(\);$',
+            'signal(SIGALRM,[](int){_Exit(124);});'
+            f'itimerval timer{{{{0,0}},{{{seconds},{microseconds}}}}};'
+            'if(setitimer(ITIMER_REAL,&timer,nullptr)!=0)_Exit(1);'
+            'solve();',
+            preamble_source,
+            count=1,
         )
+        if count != 1:
+            raise TranslationError("could not arm the submission timer before solve()")
+        preamble_source = "#include<sys/time.h>\n" + preamble_source
+    record_preamble = translate_braced_type_lists(
+        translate_record_aliases(preamble_source)
     )
     record_main = translate_container_type_names(
         translate_braced_type_lists(
@@ -3869,7 +3883,16 @@ def main() -> int:
         action="store_true",
         help="emit #include <atcoder/all> instead of the embedded ACL",
     )
+    parser.add_argument("--time-limit", metavar="SECONDS", help="arm a submission timer")
     args = parser.parse_args()
+    submit_timeout_us = None
+    if args.time_limit is not None:
+        if not args.submit or not re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,6})?", args.time_limit):
+            parser.error("--time-limit requires --submit and a positive decimal number")
+        whole, _, fraction = args.time_limit.partition(".")
+        submit_timeout_us = int(whole) * 1_000_000 + int(fraction.ljust(6, "0"))
+        if not submit_timeout_us:
+            parser.error("--time-limit must be greater than zero")
     try:
         output = translate(
             args.preamble,
@@ -3878,6 +3901,7 @@ def main() -> int:
             include_line_directives=not args.submit,
             judge_mode=True if args.judge else False if args.submit else None,
             acl_include=args.acl_include,
+            submit_timeout_us=submit_timeout_us,
         )
         args.output.write_text(output, encoding="utf-8")
     except (OSError, TranslationError) as error:

@@ -97,9 +97,10 @@ printf "\rCompiled successfully.    \n"
 
 run_solution() {
     local status=0
-    ECPP_TIME_LIMIT="$TIME_LIMIT" ./a.out || status=$?
-    if [[ -n "$TIME_LIMIT" && "$status" -eq 124 ]]; then
-        printf '[TLE] Time limit: %s s per testcase\n' "$TIME_LIMIT" >&2
+    local limit=${TIME_LIMIT:-2}
+    ECPP_TIME_LIMIT="$limit" ./a.out || status=$?
+    if [[ "$status" -eq 124 ]]; then
+        printf '[TLE] Time limit: %s s per testcase\n' "$limit" >&2
     fi
     return "$status"
 }
@@ -130,11 +131,10 @@ run_solution < in.txt > out.txt
 
 if [[ -f judge.py ]]; then
     if python3 judge.py; then
-        if $EMBED_ACL; then
-            "$ROOT/sh/cp.sh" -a
-        else
-            "$ROOT/sh/cp.sh"
-        fi
+        copy_args=()
+        if $EMBED_ACL; then copy_args+=(-a); fi
+        if [[ -n "$TIME_LIMIT" ]]; then copy_args+=("$TIME_LIMIT"); fi
+        "$ROOT/sh/cp.sh" "${copy_args[@]}"
     elif [[ -n "$TIME_LIMIT" ]]; then
         exit 1
     fi
