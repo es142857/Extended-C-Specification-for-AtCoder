@@ -591,18 +591,18 @@ counterparts:
 ```cpp
 values.append(x)       // vector::emplace_back(x)
 last = values.pop()    // move back(), pop_back(), then return last
-item = values.pop(i)   // return values[i], then erase values[0] through values[i]
+item = values.pop(i)   // remove and return the single element at i
 queue.appendleft(x)    // deque::push_front(x)
-queue.popleft()        // deque::pop_front()
+first = queue.popleft() // remove and return the front element
 queue.append(x)        // deque::push_back(x)
-queue.pop()            // deque::pop_back()
+last = queue.pop()      // remove and return the back element
 ```
 
-`vector::pop()` returns the removed last element. `vector::pop(i)` returns the
-old `values[i]` and erases the inclusive prefix `[0, i]`. The other five
-operations return `void`, matching the corresponding C++ methods. Invalid
-positions and empty-container pop operations have the same preconditions as
-the underlying native operations.
+`vector::pop()` removes and returns the last element. `vector::pop(i)` accepts
+negative indices counted from the end, so `pop(-1)` also removes the last
+element. `queue::pop()` returns the front element, and `stack::pop()` and
+`priority_queue::pop()` return the top element. Invalid indices and popping
+from an empty container throw `std::out_of_range`.
 
 `vector::append` also accepts multiple constructor arguments, so
 `pairs.append(a, b)` directly uses `pairs.emplace_back(a, b)`.

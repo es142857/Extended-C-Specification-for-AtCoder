@@ -41,14 +41,16 @@ void set<S>.add(T&&x){self.insert(S(forward<T>(x)));}template<typename S,typenam
 void unordered_set<S>.add(T&&x){self.insert(static_cast<S>(forward<T>(x)));}template<typename S,typename T>
 void unordered_set<S>.remove(T&&x){self.erase(static_cast<S>(forward<T>(x)));}template<typename S,typename... T>
 void vec<S>.append(T&&...x){self.emplace_back(forward<T>(x)...);}template<typename S>
-S vec<S>.pop(){S x=move(self.back());self.pop_back();return x;}template<typename S>
-S vec<S>.pop(int idx){S x=move(self[idx]);self.erase(self.begin(),self.begin()+idx+1);return x;}template<typename S,typename T>
+S vec<S>.pop(){if(self.empty())throw out_of_range("pop from empty vector");S x=move(self.back());self.pop_back();return x;}template<typename S>
+S vec<S>.pop(ptrdiff_t idx){if(idx<0)idx+=ssize(self);if(idx<0||idx>=ssize(self))throw out_of_range("pop index out of range");S x=move(self[idx]);self.erase(self.begin()+idx);return x;}template<typename S,typename T>
 void deque<S>.appendleft(T&&x){self.push_front(S(forward<T>(x)));}template<typename S>
-void deque<S>.popleft(){self.pop_front();}template<typename S,typename T>
+S deque<S>.popleft(){if(self.empty())throw out_of_range("pop from empty deque");S x=move(self.front());self.pop_front();return x;}template<typename S,typename T>
 void deque<S>.append(T&&x){self.push_back(S(forward<T>(x)));}template<typename S>
-void deque<S>.pop(){self.pop_back();}template<typename S,typename Container,typename Compare>
+S deque<S>.pop(){if(self.empty())throw out_of_range("pop from empty deque");S x=move(self.back());self.pop_back();return x;}template<typename S,typename Container>
+S queue<S,Container>.pop(){if(self.empty())throw out_of_range("pop from empty queue");S x=move(self.front());self.pop();return x;}template<typename S,typename Container>
+S stack<S,Container>.pop(){if(self.empty())throw out_of_range("pop from empty stack");S x=move(self.top());self.pop();return x;}template<typename S,typename Container,typename Compare>
 void priority_queue<S,Container,Compare>.add(S value){self.push(move(value));}template<typename S,typename Container,typename Compare>
-S priority_queue<S,Container,Compare>.pop(){S value=self.top();self.pop();return value;}
+S priority_queue<S,Container,Compare>.pop(){if(self.empty())throw out_of_range("pop from empty priority_queue");S value=self.top();self.pop();return value;}
 template<class G,class...A>requires requires(G&g,A&&...a){g.add_edge(forward<A>(a)...);}decltype(auto)__x_add(G&g,A&&...a){return g.add_edge(forward<A>(a)...);}
 template<typename S>int vec<S>.index(const S&x) const{rep(i,len(self))if(self[i]==x)return i;kill;}
 template<typename S>int vec<S>.bisect_left(const S&x) const{return lower_bound(all(self),x)-self.begin();}template<typename S>
