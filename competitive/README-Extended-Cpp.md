@@ -1042,6 +1042,10 @@ U=ll;combine(a,b){a+b}
 Ordinary value expressions are not aliases, and this inference is not applied
 inside `solve`.
 
+A global braced list of known types can define several aliases at once.
+`S=F={mint,mint}` defines both `S` and `F` as `pair<mint,mint>`.
+A list of three or more types defines a tuple.
+
 Only one separator is allowed, and it cannot be combined with an explicit
 `void solve()` definition. The VS Code grammar highlights the separator in
 red so the global/body boundary remains visible.

@@ -3493,6 +3493,10 @@ def translate_global_type_aliases(source: str) -> str:
         return source
     known = set(BUILTIN_TYPE_NAMES)
     known.update(declared_type_names(source))
+    braced = re.compile(
+        r"(?P<indent>[ \t]*)(?P<names>(?:[A-Za-z_]\w*[ \t]*=[ \t]*)+)"
+        r"(?P<type>\{[^;\r\n]+\})[ \t]*;?(?P<tail>[ \t]*(?://[^\r\n]*)?\r?\n?)"
+    )
     inline = re.compile(
         r"^(?P<indent>[ \t]*)(?P<name>[A-Za-z_]\w*)[ \t]*=[ \t]*"
         r"(?P<type>[A-Za-z_]\w*(?:::\w+)*(?:[ \t]*<[^;={}()]+>)?)[ \t]*;"
@@ -3512,6 +3516,26 @@ def translate_global_type_aliases(source: str) -> str:
     for line in source.splitlines(keepends=True):
         current = line
         if depth == 0:
+            group = braced.fullmatch(current)
+            if group:
+                wrapped = translate_braced_type_lists(f"<{group['type']}>")
+                arguments = split_top_level_commas(group["type"][1:-1])
+                if wrapped.startswith(("<pair<", "<tuple<")) and all(
+                    (base := re.match(
+                        r"(?:const\s+|volatile\s+)*([A-Za-z_]\w*)", arg.strip()
+                    ))
+                    and base[1] in known
+                    for arg in arguments
+                ):
+                    names = re.findall(r"[A-Za-z_]\w*", group["names"])
+                    type_text = wrapped[1:-1]
+                    output.append(
+                        group["indent"]
+                        + "".join(f"using {name}={type_text};" for name in names)
+                        + group["tail"]
+                    )
+                    known.update(names)
+                    continue
             match = inline.match(current)
             if match and match.group("type").split("::", 1)[0].strip() in known:
                 current = (
