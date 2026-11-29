@@ -41,6 +41,8 @@ conflicts=()
 # so a Windows checkout and a WSL file can differ in line endings only.
 while IFS= read -r -d '' path; do
     case "$path" in
+        competitive/vscode/extended-cpp.injection.json|competitive/README-Extended-Cpp.md)
+            continue ;;
         */__pycache__/*|*.pyc|competitive/copier.txt|competitive/in.txt|competitive/out.txt|competitive/expected_out.txt)
             continue ;;
     esac
