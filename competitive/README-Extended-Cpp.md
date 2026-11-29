@@ -13,9 +13,11 @@
 
 - `bo`: translate, build, run, and judge; after `[AC]`, copy a submission that
   uses `#include<atcoder/all>`
-- `push ["message"]` copies existing tracked files from the WSL workspace
-  into the Git checkout, commits changes, and pushes to GitHub. It skips test I/O,
-  clipboard contents, Python caches, and untracked files.
+- `push ["message"]` synchronizes tracked project files between the WSL
+  workspace and the Git checkout, commits changes, and pushes to GitHub.
+  Independent edits to the same file are merged. If edits conflict, it names
+  the files and preserves both copies. It skips test I/O, clipboard contents,
+  Python caches, and untracked files.
 - Local runs with `bo` enforce a 2-second wall-clock limit per test case by
   default. A positive number in seconds, as in `bo 3.0`, sets a custom limit.
 - Submission code includes a wall-clock timer only if `-t` (2 seconds) or an
@@ -123,7 +125,8 @@ use a small dedicated token grammar instead of recursively embedding the full
 C++ grammar, so highlighting state cannot leak into subsequent lines.
 Shorthand structured-binding loops such as `for([x, y] : pairs)` are also
 recognized before the base C++ grammar can mistake the binding for a lambda.
-They are recognized at an indented or unindented line start and after `;`.
+They are recognized at an indented or unindented line start, after `;`, and
+immediately inside a block after `{`.
 Matching begins at the indentation itself, so the base grammar cannot win the
 same-position match inside a `{ ... }` block and leak a false lambda state into
 following lines. The next statement starts with a fresh highlighting state.

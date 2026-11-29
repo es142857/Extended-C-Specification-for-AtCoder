@@ -26,6 +26,20 @@ class TranslationError(RuntimeError):
     pass
 
 
+RAW_STRING_START = re.compile(r'(?<!\w)(?:u8|[uUL])?R"([^\s()\\]{0,16})\(')
+
+
+def raw_string_end(source: str, start: int) -> int | None:
+    if source[start] not in "uULR":
+        return None
+    match = RAW_STRING_START.match(source, start)
+    if match is None:
+        return None
+    terminator = ")" + match[1] + '"'
+    end = source.find(terminator, match.end())
+    return len(source) if end < 0 else end + len(terminator)
+
+
 def code_mask(source: str) -> list[bool]:
     """Return a mask that is false inside comments and string/char literals."""
     mask = [True] * len(source)
@@ -43,6 +57,9 @@ def code_mask(source: str) -> list[bool]:
             end = len(source) if end == -1 else end + 2
             for j in range(i, end):
                 mask[j] = False
+            i = end
+        elif (end := raw_string_end(source, i)) is not None:
+            mask[i:end] = [False] * (end - i)
             i = end
         elif source[i] in {'"', "'"}:
             quote = source[i]
@@ -654,6 +671,11 @@ def translate_string_literals(source: str) -> str:
             index = end
             line_start = block.endswith("\n")
             continue
+        if (end := raw_string_end(source, index)) is not None:
+            output.append(source[index:end])
+            index = end
+            line_start = False
+            continue
         if source[index] == "'":
             end = index + 1
             while end < len(source):
@@ -769,6 +791,12 @@ def translate_inferred_pairs(source: str) -> str:
                 if previous >= 0 and (
                     source[previous].isalnum()
                     or source[previous] in "_)]}>:"
+                ):
+                    continue
+                # Member dispatch can construct this argument as the receiver's
+                # value_type. CTAD here would instead infer the literal types.
+                if previous >= 0 and source[previous] == "(" and re.search(
+                    r"\.[ \t]*add[ \t]*$", source[source.rfind("\n", 0, previous) + 1 : previous]
                 ):
                     continue
                 candidate = (opening, index)
@@ -1005,8 +1033,16 @@ def translate_walrus_expressions(source: str) -> str:
     walrus = re.compile(r":=[ \t]*")
     output: list[str] = []
     logical_line = 1
+    source_mask = code_mask(source)
+    offset = 0
 
     for line in source.splitlines(keepends=True):
+        continues_token = offset > 0 and not source_mask[offset - 1]
+        offset += len(line)
+        if continues_token:
+            output.append(line)
+            logical_line += 1
+            continue
         directive = re.match(r'^[ \t]*#line[ \t]+(\d+)[ \t]+"main\.ecpp"', line)
         if directive:
             logical_line = int(directive.group(1))
@@ -1116,6 +1152,7 @@ def leading_loop_prefix_end(source: str) -> int:
 def translate_chained_assignments(source: str) -> str:
     """Expand leading `a = b = value` assignments from right to left."""
     comments = comment_mask(source)
+    source_mask = code_mask(source)
     chain = re.compile(
         r"^(?P<indent>[ \t]*)"
         r"(?P<assignments>(?:[A-Za-z_]\w*[ \t]*=(?!=)[ \t]*){2,})"
@@ -1126,6 +1163,11 @@ def translate_chained_assignments(source: str) -> str:
     logical_line = 1
 
     for line in source.splitlines(keepends=True):
+        if offset and not source_mask[offset - 1]:
+            output.append(line)
+            offset += len(line)
+            logical_line += 1
+            continue
         directive = re.match(r'^[ \t]*#line[ \t]+(\d+)[ \t]+"main\.ecpp"', line)
         if directive:
             logical_line = int(directive.group(1))
@@ -1234,8 +1276,19 @@ def split_top_level_statements(source: str) -> str:
     output: list[str] = []
     offset = 0
     logical_line = 1
+    block_header = re.compile(r"(?:[)\]]|\b(?:else|do|try))[ \t]*$")
+    assignment_start = re.compile(
+        r"[ \t]*(?:&[ \t]*[A-Za-z_]\w*|[A-Za-z_]\w*|\[[^\]\r\n]+\])"
+        r"[ \t]*=(?!=)"
+    )
 
     for line in source.splitlines(keepends=True):
+        # An inserted directive would become part of a multiline literal.
+        if offset and not mask[offset - 1]:
+            output.append(line)
+            offset += len(line)
+            logical_line += 1
+            continue
         directive = re.match(r'^[ \t]*#line[ \t]+(\d+)[ \t]+"main\.ecpp"', line)
         if directive:
             logical_line = int(directive.group(1))
@@ -1249,8 +1302,15 @@ def split_top_level_statements(source: str) -> str:
         else:
             body, newline = line, ""
 
-        round_depth = square_depth = brace_depth = 0
-        separators: list[int] = []
+        round_depth = square_depth = 0
+        brace_blocks: list[bool] = []
+        boundaries: list[int] = []
+        code = "".join(ch if mask[offset + i] else " " for i, ch in enumerate(body))
+        if code.lstrip().startswith("#"):
+            output.extend((f'#line {logical_line} "main.ecpp"\n', line))
+            offset += len(line)
+            logical_line += 1
+            continue
         for index, character in enumerate(body):
             if not mask[offset + index]:
                 continue
@@ -1263,18 +1323,26 @@ def split_top_level_statements(source: str) -> str:
             elif character == "]" and square_depth:
                 square_depth -= 1
             elif character == "{":
-                brace_depth += 1
-            elif character == "}" and brace_depth:
-                brace_depth -= 1
+                is_block = not (round_depth or square_depth) and (
+                    not code[:index].strip() or bool(block_header.search(code[:index]))
+                )
+                brace_blocks.append(is_block)
+                if is_block and all(brace_blocks) and assignment_start.match(code, index + 1):
+                    boundaries.append(index + 1)
+            elif character == "}":
+                is_block = brace_blocks.pop() if brace_blocks else True
+                if (
+                    is_block and not (round_depth or square_depth)
+                    and all(brace_blocks) and assignment_start.match(code, index + 1)
+                ):
+                    boundaries.append(index + 1)
             elif (
                 character == ";"
-                and round_depth == square_depth == brace_depth == 0
+                and not (round_depth or square_depth) and all(brace_blocks)
             ):
-                separators.append(index)
+                boundaries.append(index + 1)
 
-        if not separators or (
-            len(separators) == 1 and separators[-1] == len(body) - 1
-        ):
+        if not boundaries or boundaries == [len(body)]:
             output.append(f'#line {logical_line} "main.ecpp"\n')
             output.append(line)
             offset += len(line)
@@ -1283,12 +1351,12 @@ def split_top_level_statements(source: str) -> str:
 
         indent = re.match(r"[ \t]*", body).group()
         start = 0
-        for separator in separators:
-            statement = body[start : separator + 1].strip()
+        for boundary in boundaries:
+            statement = body[start:boundary].strip()
             if statement:
                 output.append(f'#line {logical_line} "main.ecpp"\n')
                 output.append(indent + statement + (newline or "\n"))
-            start = separator + 1
+            start = boundary
         remainder = body[start:].strip()
         if remainder:
             output.append(f'#line {logical_line} "main.ecpp"\n')
@@ -1402,9 +1470,9 @@ def translate_vector_comprehensions(source: str) -> str:
         if len(arguments) != 2 or not all(argument.strip() for argument in arguments):
             continue
         iterable, mapper = (argument.strip() for argument in arguments)
-        template_arguments = f"<{element_type}>" if element_type else ""
+        factory = f"__V<{element_type}>" if element_type else "__VD"
         replacement = (
-            f"__V{template_arguments}("
+            f"{factory}("
             f"{iterable}, {mapper})"
         )
         replacements.append((position + 1, arguments_end, replacement))
@@ -1622,8 +1690,8 @@ def translate_nonloop_macros(source: str) -> str:
             hidden = f"__T{counter}"
             counter += 1
             replacement = (
-                f"[&,{hidden}=({argument})](auto&& y)->decltype(auto)"
-                f"{{return {hidden}(std::forward<decltype(y)>(y));}}"
+                f"([&,{hidden}=({argument})](auto&& y)->decltype(auto)"
+                f"{{return {hidden}(std::forward<decltype(y)>(y));}})"
             )
         replacements.append((match.start(), closing + 1, replacement))
     for start, end, replacement in sorted(replacements, reverse=True):
@@ -1831,11 +1899,47 @@ def translate_container_type_names(source: str) -> str:
     for match in pattern.finditer(source):
         if not mask[match.start()]:
             continue
+        previous = match.start() - 1
+        while previous >= 0 and (source[previous].isspace() or not mask[previous]):
+            previous -= 1
+        if previous > 0 and source[previous - 1 : previous + 1] == "::":
+            continue
         output.append(source[position : match.start()])
         output.append(aliases[match.group(1)])
         position = match.end()
     output.append(source[position:])
     return "".join(output)
+
+
+def translate_priority_queue_types(source: str) -> str:
+    """Move a shorthand greater comparator out of the vector's template list."""
+    mask = code_mask(source)
+    replacements = []
+    for match in re.finditer(r"\bpriority_queue[ \t]*<", source):
+        if not mask[match.start()]:
+            continue
+        opening = match.end() - 1
+        closing = find_closing_angle(source, opening, mask)
+        arguments = split_top_level_commas(source[opening + 1 : closing])
+        if len(arguments) != 2:
+            continue
+        container = re.fullmatch(r"\s*((?:std::)?vector)\s*<(.*)>\s*", arguments[1], re.S)
+        if container is None:
+            continue
+        parts = split_top_level_commas(container[2])
+        if len(parts) != 2 or not re.fullmatch(
+            r"\s*(?:std::)?greater\s*<.*>\s*", parts[1], re.S
+        ):
+            continue
+        if re.sub(r"\s+", "", parts[0]) != re.sub(r"\s+", "", arguments[0]):
+            continue
+        vector_start = opening + len(arguments[0]) + 2
+        separator = vector_start + container.start(2) + len(parts[0])
+        vector_close = vector_start + container.end(2)
+        replacements.extend(((separator, separator, ">"), (vector_close, vector_close + 1, "")))
+    for start, end, replacement in sorted(replacements, reverse=True):
+        source = source[:start] + replacement + source[end:]
+    return source
 
 
 def translate_braced_type_lists(source: str) -> str:
@@ -2041,7 +2145,9 @@ def translate_function_parameter_types(source: str, type_names: set[str]) -> str
     mask = code_mask(source)
     replacements: list[tuple[int, int, str]] = []
     for match in header.finditer(source):
-        if not mask[match.start()]:
+        if not mask[match.start()] or re.match(
+            r"\s*(?:else|elif|if|for|while|switch|catch)\b", match[0]
+        ):
             continue
         opening = match.end() - 1
         closing = find_closing_paren(source, opening, mask)
@@ -2090,7 +2196,7 @@ def translate_function_return_types(source: str) -> str:
         r"(?:->[^{}\r\n]+)?[ \t]*\{"
     )
     excluded = {
-        "if", "for", "while", "switch", "catch", "rep", "rrep",
+        "if", "elif", "for", "while", "switch", "catch", "rep", "rrep",
         "range", "rrange", "srange", "rsrange", "subset",
     }
     mask = code_mask(source)
@@ -2304,13 +2410,14 @@ def translate_lambda_branch_implicit_returns(
         changed = False
         for _, _, _, _, lambda_open, lambda_close in find_lambda_expressions(source):
             for match in re.finditer(
-                r"\bif\s*\(", source[lambda_open + 1 : lambda_close]
+                r"\b(?:if\s*\(|else\s*(?=\{))",
+                source[lambda_open + 1 : lambda_close],
             ):
                 keyword = lambda_open + 1 + match.start()
                 if mask[keyword]:
-                    paren = source.find("(", keyword, lambda_close)
-                    close = find_closing_paren(source, paren, mask)
-                    brace = close + 1
+                    brace = lambda_open + 1 + match.end()
+                    if source[brace - 1] == "(":
+                        brace = find_closing_paren(source, brace - 1, mask) + 1
                     while brace < lambda_close and source[brace].isspace():
                         brace += 1
                     if brace < lambda_close and source[brace] == "{" and mask[brace]:
@@ -2806,12 +2913,13 @@ def translate_implicit_let_declarations(
             inserted_names = [name_match.group("name")]
             insertion_position = len(name_match.group("indent"))
 
-        body = translate_python_list_literals(body, defined_before, type_names)
-        body_mask = code_mask(body)
-        code = "".join(
-            character if body_mask[index] else " "
-            for index, character in enumerate(body)
-        )
+        if not offset or mask[offset - 1]:
+            body = translate_python_list_literals(body, defined_before, type_names)
+            body_mask = code_mask(body)
+            code = "".join(
+                character if body_mask[index] else " "
+                for index, character in enumerate(body)
+            )
 
         if inserted_names:
             body = body[:insertion_position] + "let " + body[insertion_position:]
@@ -2880,6 +2988,8 @@ def translate_heap_type_reassignments(source: str) -> str:
     aliases: dict[str, str] = {}
     serial = 0
     output: list[str] = []
+    source_mask = code_mask(source)
+    offset = 0
 
     def replace_names(text: str, mapping: dict[str, str]) -> str:
         mask = code_mask(text)
@@ -2897,6 +3007,11 @@ def translate_heap_type_reassignments(source: str) -> str:
         r"(?P<kind>pq|invpq)[ \t]*<(?P<type>[^;{}\r\n]+)>[ \t]*\("
     )
     for line in source.splitlines(keepends=True):
+        continues_token = offset > 0 and not source_mask[offset - 1]
+        offset += len(line)
+        if continues_token:
+            output.append(line)
+            continue
         match = assignment.match("".join(
             character if enabled else " "
             for character, enabled in zip(line, code_mask(line))
@@ -2970,6 +3085,23 @@ def translate_let_declarations(source: str) -> str:
     return source
 
 
+def statement_expression_end(source: str, start: int, mask: list[bool]) -> int:
+    """Find the end of an initializer while leaving its enclosing block intact."""
+    stack: list[str] = []
+    closers = {"(": ")", "[": "]", "{": "}"}
+    for position in range(start, len(source)):
+        if not mask[position]:
+            continue
+        token = source[position]
+        if token in closers:
+            stack.append(closers[token])
+        elif stack and token == stack[-1]:
+            stack.pop()
+        elif not stack and token in ";\r\n}":
+            return position
+    return len(source)
+
+
 def translate_bracket_let_declarations(source: str) -> str:
     """Allow bracket bindings to unpack both tuple-like and indexable values."""
     declaration = re.compile(
@@ -2982,31 +3114,7 @@ def translate_bracket_let_declarations(source: str) -> str:
     for match in declaration.finditer(source):
         if not mask[match.start()]:
             continue
-        round_depth = square_depth = brace_depth = 0
-        end = match.end()
-        while end < len(source):
-            if not mask[end]:
-                end += 1
-                continue
-            character = source[end]
-            if character == "(":
-                round_depth += 1
-            elif character == ")" and round_depth:
-                round_depth -= 1
-            elif character == "[":
-                square_depth += 1
-            elif character == "]" and square_depth:
-                square_depth -= 1
-            elif character == "{":
-                brace_depth += 1
-            elif character == "}" and brace_depth:
-                brace_depth -= 1
-            elif (
-                character in ";\r\n}"
-                and round_depth == square_depth == brace_depth == 0
-            ):
-                break
-            end += 1
+        end = statement_expression_end(source, match.end(), mask)
         value = source[match.end() : end].strip()
         if not value:
             continue
@@ -3032,6 +3140,7 @@ def translate_bracket_let_declarations(source: str) -> str:
 def translate_bracket_assignments(source: str) -> str:
     """Unpack a value into existing lvalues, including after loop macros."""
     comments = comment_mask(source)
+    source_mask = code_mask(source)
     output: list[str] = []
     offset = 0
 
@@ -3055,7 +3164,7 @@ def translate_bracket_assignments(source: str) -> str:
         if statement.endswith(";"):
             statement = statement[:-1].rstrip()
 
-        mask = code_mask(statement)
+        mask = source_mask[offset : offset + len(statement)]
         stack: list[int] = []
         pairs: list[tuple[int, int]] = []
         for index, character in enumerate(statement):
@@ -3087,7 +3196,8 @@ def translate_bracket_assignments(source: str) -> str:
             prefix = statement[:opening]
             if re.search(r"\b(?:let|auto)[ \t]*$", prefix):
                 continue
-            value = statement[equals + 1 :].strip()
+            end = statement_expression_end(statement, equals + 1, mask)
+            value = statement[equals + 1 : end].strip()
             if not value:
                 continue
 
@@ -3107,14 +3217,15 @@ def translate_bracket_assignments(source: str) -> str:
                 f"if constexpr (requires {{ {requirements} }}) {{ "
                 f"{indexed_assignments} "
                 f"}} else {{ {tuple_assignments} }} "
-                f"}})({value})"
+                f"}})({value});"
+                + statement[end + (statement[end : end + 1] == ";") :]
             )
             break
 
         if replacement is None:
             output.append(line)
         else:
-            output.append(replacement + ";" + trailing + comment + newline)
+            output.append(replacement + trailing + comment + newline)
         offset += len(line)
 
     return "".join(output)
@@ -3123,6 +3234,7 @@ def translate_bracket_assignments(source: str) -> str:
 def translate_multiple_let_declarations(source: str) -> str:
     """Translate `let x, y = a, b` into a structured binding."""
     code_comments = comment_mask(source)
+    source_mask = code_mask(source)
     declaration = re.compile(
         r"^(?P<indent>[ \t]*)let[ \t]+"
         r"(?P<names>[A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)+)"
@@ -3153,7 +3265,7 @@ def translate_multiple_let_declarations(source: str) -> str:
             statement = statement[:-1].rstrip()
 
         match = declaration.match(statement)
-        if match:
+        if match and source_mask[offset + match.start("names")]:
             statement = (
                 f"{match.group('indent')}auto [{match.group('names')}] = "
                 f"std::tuple{{{match.group('values')}}};"
@@ -3183,6 +3295,8 @@ def comment_mask(source: str) -> list[bool]:
             end = len(source) if end == -1 else end + 2
             for j in range(i, end):
                 mask[j] = True
+            i = end
+        elif (end := raw_string_end(source, i)) is not None:
             i = end
         elif source[i] in {'"', "'"}:
             quote = source[i]
@@ -3320,6 +3434,14 @@ def insert_line_semicolons(source: str) -> str:
     code_text: list[str] = []
     for line, start in zip(lines, offsets):
         body_length = len(line.rstrip("\r\n"))
+        if (
+            body_length < len(line)
+            and not code[start + body_length]
+            and not comments[start + body_length]
+        ):
+            bounds.append((None, None))
+            code_text.append("")
+            continue
         indices = [
             i
             for i in range(body_length)
@@ -3513,9 +3635,18 @@ def translate_global_type_aliases(source: str) -> str:
     )
     output: list[str] = []
     depth = 0
+    source_mask = code_mask(source)
+    offset = 0
     for line in source.splitlines(keepends=True):
         current = line
-        if depth == 0:
+        at_global_scope = depth == 0 and (not offset or source_mask[offset - 1])
+        depth += sum(
+            1 if character == "{" else -1 if character == "}" else 0
+            for index, character in enumerate(line, offset)
+            if source_mask[index]
+        )
+        offset += len(line)
+        if at_global_scope:
             group = braced.fullmatch(current)
             if group:
                 wrapped = translate_braced_type_lists(f"<{group['type']}>")
@@ -3563,12 +3694,6 @@ def translate_global_type_aliases(source: str) -> str:
                     )
                     known.add(match.group("name"))
         output.append(current)
-        mask = code_mask(current)
-        depth += sum(
-            1 if character == "{" else -1 if character == "}" else 0
-            for index, character in enumerate(current)
-            if mask[index]
-        )
     return "".join(output)
 
 
@@ -3619,7 +3744,10 @@ def compact_cpp_line(line: str) -> str:
         if pending_space and output and needs_space(output[-1][-1], character):
             output.append(" ")
         pending_space = False
-        if character in {'"', "'"}:
+        if (end := raw_string_end(line, index)) is not None:
+            output.append(line[index:end])
+            index = end
+        elif character in {'"', "'"}:
             quote = character
             start = index
             index += 1
@@ -3660,13 +3788,23 @@ def minify_generated_cpp(source: str) -> str:
     output: list[str] = []
     pending: list[str] = []
     continued_directive = False
+    mask = code_mask(source)
+    offset = 0
 
     def flush() -> None:
         if pending:
             output.append(compact_cpp_line(" ".join(pending)))
             pending.clear()
 
-    for line in source.splitlines():
+    for physical_line in source.splitlines(keepends=True):
+        line = physical_line.removesuffix("\n").removesuffix("\r")
+        starts_in_multiline_token = offset > 0 and not mask[offset - 1]
+        ends_in_multiline_token = len(line) < len(physical_line) and not mask[offset + len(line)]
+        offset += len(physical_line)
+        if starts_in_multiline_token or ends_in_multiline_token:
+            flush()
+            output.append(line)
+            continue
         stripped = line.strip()
         comments = comment_mask(line)
         has_line_comment = any(
@@ -3797,6 +3935,7 @@ def translate(
             )
         )
     )
+    record_main = translate_priority_queue_types(record_main)
     translated_preamble, extension_names = translate_declarations(record_preamble)
     translated_main, main_extension_names = translate_declarations(record_main)
     translated_preamble = translate_macro_syntax(translated_preamble)
@@ -3888,8 +4027,11 @@ def translate(
         + "\n"
     )
     if not include_line_directives:
+        mask = code_mask(generated)
         generated = re.sub(
-            r'(?m)^[ \t]*#line[^\r\n]*(?:\r?\n|$)', "", generated
+            r'(?m)^[ \t]*#line[^\r\n]*(?:\r?\n|$)',
+            lambda match: "" if mask[match.start()] else match[0],
+            generated,
         )
     return source_comment + shorten_internal_identifiers(minify_generated_cpp(generated))
 
