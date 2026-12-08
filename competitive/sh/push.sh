@@ -37,10 +37,10 @@ git ls-files -z -- competitive/ > "$scratch/tracked"
 
 while IFS= read -r -d '' path; do
     case "$path" in
-        competitive/vscode/extended-cpp.injection.json|competitive/README-Extended-Cpp.md)
-            continue ;;
-        */__pycache__/*|*.pyc|competitive/copier.txt|competitive/in.txt|competitive/out.txt|competitive/expected_out.txt)
-            continue ;;
+        competitive/.bashrc|competitive/preamble.ecpp|competitive/judge.py|\
+        competitive/sh/bo.sh|competitive/sh/copier.py|competitive/sh/cp.sh|\
+        competitive/sh/ecpp.py|competitive/sh/init.sh|competitive/sh/push.sh) ;;
+        *) continue ;;
     esac
     source_path="$live/${path#competitive/}"
     [[ -f "$source_path" ]] || continue
