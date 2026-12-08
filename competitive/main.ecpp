@@ -1,0 +1,5 @@
+n=int(input())
+g=vec<vec<>>(n)
+rep(n-1){
+    [a,b,c]
+}

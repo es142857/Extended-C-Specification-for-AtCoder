@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 
-SEPARATOR = "=========="
+SEPARATOR = "-"
 
 
 def split_blocks(text: str) -> list[str]:
@@ -30,6 +30,8 @@ def expand(source: Path, input_file: Path, expected_file: Path) -> None:
         return
 
     blocks = split_blocks(text)
+    if not blocks:
+        return
     input_block = blocks[0]
     outputs = blocks[1:]
 

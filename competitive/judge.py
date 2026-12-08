@@ -33,15 +33,11 @@ def is_similar_lis(a, b):
 def stats(name):
     result = [[]]
     with open(name, "r") as f:
-        lines = f.readlines()
-        for i in lines:
-            for j in i.split():
-                if j == "":
-                    continue
-                if j == "==========":
-                    result.append([])
-                else:
-                    result[-1].append(j)
+        for line in f:
+            if line.strip() == "-":
+                result.append([])
+            else:
+                result[-1].extend(line.split())
     return result
 
 s1 = stats(f1)

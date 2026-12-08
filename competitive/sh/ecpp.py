@@ -2402,15 +2402,17 @@ def translate_lambda_implicit_returns(source: str, type_names: set[str]) -> str:
 
 
 def translate_lambda_branch_implicit_returns(
-    source: str, type_names: set[str]
+    source: str, type_names: set[str], *, unbraced: bool = False
 ) -> str:
-    """Make a value at the end of a braced lambda branch an early return."""
+    """Make an expression in a lambda branch an early return."""
+    branch = r"\b(?:if\s*\(|else\b)" if unbraced else r"\b(?:if\s*\(|else\s*(?=\{))"
+    trivia = re.compile(r'(?:\s+|^[ \t]*#line[^\n]*\n|//[^\n]*\n|/\*.*?\*/)*', re.M | re.S)
     while True:
         mask = code_mask(source)
         changed = False
         for _, _, _, _, lambda_open, lambda_close in find_lambda_expressions(source):
             for match in re.finditer(
-                r"\b(?:if\s*\(|else\s*(?=\{))",
+                branch,
                 source[lambda_open + 1 : lambda_close],
             ):
                 keyword = lambda_open + 1 + match.start()
@@ -2418,8 +2420,21 @@ def translate_lambda_branch_implicit_returns(
                     brace = lambda_open + 1 + match.end()
                     if source[brace - 1] == "(":
                         brace = find_closing_paren(source, brace - 1, mask) + 1
-                    while brace < lambda_close and source[brace].isspace():
-                        brace += 1
+                    brace = trivia.match(source, brace).end()
+                    if unbraced:
+                        if brace >= lambda_close or source[brace] == "{":
+                            continue
+                        end = statement_expression_end(source, brace, mask)
+                        # A written semicolon explicitly discards the value.
+                        if source[end:end + 1] == ";":
+                            continue
+                        body = source[brace:end]
+                        translated = implicit_lambda_return_body(body, type_names)
+                        if translated.startswith("return "):
+                            source = source[:brace] + translated + source[end:]
+                            changed = True
+                            break
+                        continue
                     if brace < lambda_close and source[brace] == "{" and mask[brace]:
                         end = find_closing_brace(source, brace, mask)
                         body = source[brace + 1 : end]
@@ -3980,6 +3995,7 @@ def translate(
             translate_calls(implicit_main, extension_names)
         )
     )
+    main_body = translate_lambda_branch_implicit_returns(main_body, type_names, unbraced=True)
     main_body = insert_line_semicolons(main_body)
     main_body = translate_function_implicit_returns(main_body, type_names)
     main_body = translate_lambda_branch_implicit_returns(main_body, type_names)
