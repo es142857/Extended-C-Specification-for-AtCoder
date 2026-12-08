@@ -1431,57 +1431,6 @@ def find_closing_angle(source: str, opening: int, mask: list[bool]) -> int:
     raise TranslationError(f"unclosed template argument list at character {opening}")
 
 
-def translate_vector_comprehensions(source: str) -> str:
-    """Translate typed or deduced `vector name(iterable, mapper)` syntax."""
-    declaration = re.compile(
-        r"(?m)^(?P<prefix>[ \t]*(?:(?:const|constexpr|static|thread_local)"
-        r"[ \t]+)*)(?P<vector>(?:std::)?vector)\b"
-        r"(?P<template>[ \t]*<)?"
-    )
-    mask = code_mask(source)
-    replacements: list[tuple[int, int, str]] = []
-
-    for match in declaration.finditer(source):
-        if not mask[match.start()]:
-            continue
-        element_type: str | None = None
-        if match.group("template"):
-            angle_open = match.end() - 1
-            angle_close = find_closing_angle(source, angle_open, mask)
-            element_type = source[angle_open + 1 : angle_close].strip()
-            if not element_type:
-                continue
-            position = angle_close + 1
-        else:
-            position = match.end()
-        while position < len(source) and source[position] in " \t":
-            position += 1
-        name_match = re.match(r"[A-Za-z_]\w*", source[position:])
-        if not name_match:
-            continue
-        position += name_match.end()
-        while position < len(source) and source[position] in " \t":
-            position += 1
-        if position >= len(source) or source[position] != "(":
-            continue
-
-        arguments_end = find_closing_paren(source, position, mask)
-        arguments = split_top_level_commas(source[position + 1 : arguments_end])
-        if len(arguments) != 2 or not all(argument.strip() for argument in arguments):
-            continue
-        iterable, mapper = (argument.strip() for argument in arguments)
-        factory = f"__V<{element_type}>" if element_type else "__VD"
-        replacement = (
-            f"{factory}("
-            f"{iterable}, {mapper})"
-        )
-        replacements.append((position + 1, arguments_end, replacement))
-
-    for start, end, replacement in reversed(replacements):
-        source = source[:start] + replacement + source[end:]
-    return source
-
-
 def translate_inferred_bool_matrices(source: str) -> str:
     """Store inferred two-dimensional boolean vectors as contiguous bool arrays."""
     call = re.compile(r"(?<![\w.:>])vec[ \t]*\(")
@@ -3980,7 +3929,6 @@ def translate(
     translated_main = translate_bound_calls(translated_main)
     translated_main = translate_count_calls(translated_main)
     translated_main = translate_iota_calls(translated_main)
-    translated_main = translate_vector_comprehensions(translated_main)
     translated_main = translate_inferred_bool_matrices(translated_main)
     translated_main = translate_heap_type_reassignments(translated_main)
     implicit_main = translate_implicit_let_declarations(
