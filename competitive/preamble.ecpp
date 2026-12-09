@@ -19,6 +19,62 @@ namespace atcoder{namespace z{using std::bit_ceil;int cz(ui n){return __builtin_
 template<class T>struct Graph{int n;vector<vector<pair<int,T>>>G;vector<tuple<T,int,int>>E;explicit Graph(int n_):n(n_),G(n_){}explicit Graph(vector<vector<pair<int,T>>>g):n(g.size()),G(move(g)){}void add(int u,int v,T w=1,bool bi=true){G[u].push_back({v,w});E.push_back({w,u,v});if(bi)G[v].push_back({u,w});}T mst(){sort(E.begin(),E.end());T r{};atcoder::dsu d(n);int c=0;for(auto[w,u,v]:E)if(!d.same(u,v)){r+=w;d.merge(u,v);c++;}return n==0||c==n-1?r:(numeric_limits<T>::max)();}vector<T>dij(int s=0)const{T z=(numeric_limits<T>::max)();vector<T>d(n,z);d[s]=T{};priority_queue<pair<T,int>,vector<pair<T,int>>,greater<pair<T,int>>>q;q.push({T{},s});while(!q.empty()){auto[x,u]=q.top();q.pop();if(d[u]!=x)continue;for(auto[v,w]:G[u])if(x<=z-w&&d[v]>x+w){d[v]=x+w;q.push({d[v],v});}}return d;}};
 struct __ecpp_bool_matrix{struct row{bool*p;size_t n;bool&operator[](size_t i){return p[i];}size_t size()const{return n;}bool empty()const{return!n;}bool*begin(){return p;}bool*end(){return p+n;}};struct const_row{const bool*p;size_t n;const bool&operator[](size_t i)const{return p[i];}size_t size()const{return n;}bool empty()const{return!n;}const bool*begin()const{return p;}const bool*end()const{return p+n;}};size_t n,m;unique_ptr<bool[]>d;__ecpp_bool_matrix(size_t n_,size_t m_,bool v):n(n_),m(m_),d(new bool[n*m]){fill_n(d.get(),n*m,v);}__ecpp_bool_matrix(const __ecpp_bool_matrix&x):__ecpp_bool_matrix(x.n,x.m,false){copy_n(x.d.get(),n*m,d.get());}__ecpp_bool_matrix(__ecpp_bool_matrix&&)=default;__ecpp_bool_matrix&operator=(__ecpp_bool_matrix x){swap(n,x.n);swap(m,x.m);d.swap(x.d);return*this;}row operator[](size_t i){return{d.get()+i*m,m};}const_row operator[](size_t i)const{return{d.get()+i*m,m};}row at(size_t i){assert(i<n);return(*this)[i];}const_row at(size_t i)const{assert(i<n);return(*this)[i];}size_t size()const{return n;}bool empty()const{return!n;}};
 template<class F>struct __Y{F f;template<class...A>decltype(auto)operator()(A&&...a){return f(f,forward<A>(a)...);}};template<class F>__Y(F)->__Y<F>;template<class A,class B>ostream&operator<<(ostream&o,const pair<A,B>&p){return o<<p.first<<' '<<p.second;}
+template<class A,class B>requires (std::is_arithmetic_v<A>&&std::is_arithmetic_v<B>)
+auto __ecpp_mod(A a,B b) {
+    using R=std::common_type_t<A,B>;
+    R x=a,y=b;
+    if(y==0)throw std::domain_error("remainder by zero");
+    if constexpr(std::is_integral_v<R>){
+        if constexpr(std::is_signed_v<R>)if(y==-1)return R{};
+        R result=x%y;
+        if(result!=0&&(result<0)!=(y<0))result+=y;
+        return result;
+    }else{
+        R result=std::fmod(x,y);
+        if(result==0)return std::copysign(R{},y);
+        if((result<0)!=(y<0))result+=y;
+        return result;
+    }
+}
+
+template<class A,class B>requires (!(std::is_arithmetic_v<remove_cvref_t<A>>&&std::is_arithmetic_v<remove_cvref_t<B>>))
+decltype(auto) __ecpp_mod(A&& a,B&& b) {
+    return std::forward<A>(a)%std::forward<B>(b);
+}
+
+template<class A,class B>requires (std::is_arithmetic_v<A>&&std::is_arithmetic_v<B>)
+auto __ecpp_pow(A base,B exponent) {
+    if constexpr(std::is_integral_v<A>&&std::is_integral_v<B>){
+        if(exponent<0)throw std::invalid_argument("negative integer exponent requires a floating-point operand");
+        using R=std::common_type_t<A,B>;
+        R result=1,value=base;
+        while(exponent){
+            if(exponent&1)result*=value;
+            exponent>>=1;
+            if(exponent)value*=value;
+        }
+        return result;
+    }else{
+        return std::pow(base,exponent);
+    }
+}
+
+template<class S>
+vector<vector<S>> __ecpp_pow(const vector<S>& values,int exponent) {
+    if(exponent<0)throw std::invalid_argument("negative Cartesian power");
+    vector<vector<S>> result(1);
+    for(int repetition=0;repetition<exponent&&!result.empty();++repetition){
+        vector<vector<S>> next;
+        next.reserve(result.size()*values.size());
+        for(const auto& row:result)for(const auto& value:values){
+            next.push_back(row);
+            next.back().push_back(value);
+        }
+        result.swap(next);
+    }
+    return result;
+}
+
 template<class S>class wavelet_matrix {
     struct Level {
         vector<uint64_t> bits;

@@ -1482,6 +1482,215 @@ def translate_inferred_bool_matrices(source: str) -> str:
     return source
 
 
+ARITHMETIC_TOKEN = re.compile(
+    r"(?:0[xX][0-9a-fA-F']+(?:\.[0-9a-fA-F']*)?(?:[pP][+-]?\d[\d']*)?|0[bB][01']+|"
+    r"(?:\d[\d']*(?:\.[\d']*)?|\.\d[\d']*)(?:[eE][+-]?\d[\d']*)?)[A-Za-z_0-9]*"
+    r"|[A-Za-z_]\w*|\*\*|::|->|\+\+|--|<<=|>>=|[+*/%&|^!=<>-]=|&&|\|\||[^\s]"
+)
+
+
+def translate_python_arithmetic(source: str, type_names: set[str]) -> str:
+    """Rewrite power and remainder while preserving C++ postfix expressions."""
+    control = {
+        "if", "elif", "else", "while", "for", "switch", "catch", "return",
+        "co_return", "throw", "rep", "rrep", "range", "rrange", "srange",
+        "rsrange", "subset", "case", "operator",
+    }
+    prefix = {"+", "-", "!", "~", "*", "&", "++", "--"}
+    bracket_pairs = {"(": ")", "[": "]", "{": "}"}
+
+    while "%" in source or "**" in source:
+        mask = code_mask(source)
+        comments = comment_mask(source)
+        directives = {
+            match.start(): match.end()
+            for match in re.finditer(r"(?m)^[ \t]*#[^\n]*", source)
+            if mask[match.start()]
+        }
+        tokens: list[tuple[str, int, int]] = []
+        position = 0
+        while position < len(source):
+            start = position
+            if position in directives:
+                position = directives[position]
+                tokens.append(("", start, position))
+            elif not mask[position]:
+                is_comment = comments[position]
+                while position < len(source) and not mask[position] and comments[position] == is_comment:
+                    position += 1
+                if not is_comment:
+                    tokens.append(("literal", start, position))
+            elif (match := ARITHMETIC_TOKEN.match(source, position)) is not None:
+                position = match.end()
+                tokens.append((match[0], start, position))
+            else:
+                position += 1
+
+        values = [token[0] for token in tokens]
+        pairs: dict[int, int] = {}
+        openings: list[int] = []
+        operators: list[tuple[int, int, int]] = []
+        for i, token in enumerate(values):
+            if token in bracket_pairs:
+                openings.append(i)
+            elif openings and token == bracket_pairs[values[openings[-1]]]:
+                opening = openings.pop()
+                pairs[opening], pairs[i] = i, opening
+            elif token in {"**", "%"}:
+                # Deepest expressions first, then right-associative power,
+                # then left-associative multiplication/division/remainder.
+                operators.append((-len(openings), 0 if token == "**" else 1, -i if token == "**" else i))
+
+        def atom(i: int) -> bool:
+            return (
+                0 <= i < len(values) and values[i] not in control and
+                bool(re.match(r"[\w.]|literal$", values[i])) and values[i] != "."
+            )
+
+        def adjacent_line(left: int, right: int) -> bool:
+            return "\n" not in source[tokens[left][2]:tokens[right][1]]
+
+        def template_end(start: int) -> int | None:
+            if not atom(start - 1) or tokens[start - 1][2] != tokens[start][1]:
+                return None
+            depth = 0
+            i = start
+            while i < len(values):
+                token = values[i]
+                if token in {";", "=", "?", "{", "}"}:
+                    break
+                if token == "<":
+                    depth += 1
+                elif token == ">":
+                    depth -= 1
+                    if depth == 0:
+                        return i if i + 1 < len(values) and values[i + 1] in {"(", "{", "::"} else None
+                elif token in {"(", "["} and i in pairs:
+                    i = pairs[i]
+                i += 1
+            return None
+
+        templates = {
+            end: i for i, token in enumerate(values)
+            if token == "<" and (end := template_end(i)) is not None
+        }
+        template_opens = {start: end for end, start in templates.items()}
+
+        def left_postfix(i: int) -> int | None:
+            if i < 0:
+                return None
+            token = values[i]
+            if token in {")", "]", "}"} and i in pairs:
+                start = pairs[i]
+                previous = start - 1
+                if token == ")" and previous >= 0 and values[previous] in control:
+                    return None
+                if previous >= 0 and adjacent_line(previous, start):
+                    if atom(previous) or values[previous] in {")", "]", "}", ">"}:
+                        receiver = left_postfix(previous)
+                        if receiver is not None:
+                            return receiver
+            elif i in templates:
+                return left_postfix(templates[i] - 1)
+            elif token in {"++", "--"}:
+                return left_postfix(i - 1)
+            elif atom(i):
+                start = i
+            else:
+                return None
+            while start >= 2 and values[start - 1] in {".", "->", "::"}:
+                receiver = left_postfix(start - 2)
+                if receiver is None:
+                    break
+                start = receiver
+            if start and values[start - 1] == "::":
+                start -= 1
+            return start
+
+        def expression_ends(i: int) -> bool:
+            return left_postfix(i) is not None
+
+        def cast_opening(i: int) -> int | None:
+            if i < 2 or values[i] != ")" or pairs.get(i) != i - 2:
+                return None
+            if values[i - 1] not in type_names or expression_ends(i - 3):
+                return None
+            if i >= 3 and values[i - 3] in control - {"return", "co_return", "throw"}:
+                return None
+            return i - 2
+
+        def left_unary(i: int) -> int | None:
+            start = left_postfix(i)
+            while start is not None and start:
+                cast = cast_opening(start - 1)
+                if cast is not None and adjacent_line(start - 1, start):
+                    start = cast
+                elif values[start - 1] in prefix and (
+                    not expression_ends(start - 2)
+                    or cast_opening(start - 2) is not None
+                    or not adjacent_line(start - 2, start - 1)
+                ):
+                    start -= 1
+                else:
+                    break
+            return start
+
+        def right_unary(i: int) -> int | None:
+            while i < len(values):
+                if values[i] in prefix | {"::"}:
+                    i += 1
+                elif i + 3 < len(values) and cast_opening(i + 2) == i:
+                    i += 3
+                else:
+                    break
+            if i >= len(values):
+                return None
+            if values[i] in {"(", "["} and i in pairs:
+                i = pairs[i] + 1
+            elif atom(i):
+                i += 1
+            else:
+                return None
+            while i < len(values) and adjacent_line(i - 1, i):
+                if values[i] in {"(", "[", "{"} and i in pairs:
+                    i = pairs[i] + 1
+                elif i in template_opens:
+                    i = template_opens[i] + 1
+                elif values[i] in {".", "->", "::"} and atom(i + 1):
+                    i += 2
+                elif values[i] in {"++", "--"}:
+                    i += 1
+                else:
+                    break
+            return i - 1
+
+        for _, priority, index in sorted(operators):
+            i = -index if priority == 0 else index
+            left = left_postfix(i - 1) if priority == 0 else left_unary(i - 1)
+            right = right_unary(i + 1)
+            if left is None or right is None:
+                continue
+            if priority == 0 and i - 1 == left and values[left] in type_names:
+                continue  # A native pointer declaration, such as int** p.
+            if priority == 1:
+                while left >= 2 and values[left - 1] in {"*", "/"}:
+                    previous = left_unary(left - 2)
+                    if previous is None:
+                        break
+                    left = previous
+            start, end = tokens[left][1], tokens[right][2]
+            op_start, op_end = tokens[i][1:]
+            helper = "__ecpp_pow" if priority == 0 else "__ecpp_mod"
+            source = (
+                source[:start] + f"{helper}(" + source[start:op_start] + ","
+                + source[op_end:end] + ")" + source[end:]
+            )
+            break
+        else:
+            break
+    return source
+
+
 def translate_iota_calls(source: str) -> str:
     """Route unqualified ecpp `iota(...)` calls away from `std::iota`."""
     call = re.compile(r"(?<![\w.:>])iota(?P<spacing>[ \t]*)\(")
@@ -3936,6 +4145,7 @@ def translate(
         type_names,
     )
     implicit_main = translate_function_map_calls(implicit_main)
+    implicit_main = translate_python_arithmetic(implicit_main, type_names)
     implicit_main = translate_while_conditions(implicit_main)
 
     main_body = translate_casts(
