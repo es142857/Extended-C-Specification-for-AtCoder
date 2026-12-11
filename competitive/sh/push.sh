@@ -6,13 +6,10 @@ if (( $# > 1 )) || [[ ${1-} == -* ]]; then
     exit 2
 fi
 
-repo=${ECPP_REPO:-$(git rev-parse --show-toplevel)}
 live=$(realpath -e -- "${ECPP_WORKSPACE:-$HOME/competitive}")
 message=${1:-Update Extended C++ workspace}
-remote=$(git -C "$repo" remote get-url --push origin)
+remote=${ECPP_REMOTE:-https://github.com/es142857/Extended-C-Specification-for-AtCoder.git}
 branch=${ECPP_BRANCH:-main}
-author_name=$(git -C "$repo" config --get user.name || true)
-author_email=$(git -C "$repo" config --get user.email || true)
 
 network_git=(git)
 if command -v gh >/dev/null; then
@@ -57,8 +54,5 @@ if git diff --quiet; then
     exit 0
 fi
 
-commit_git=(git)
-if [[ -n "$author_name" ]]; then commit_git+=(-c "user.name=$author_name"); fi
-if [[ -n "$author_email" ]]; then commit_git+=(-c "user.email=$author_email"); fi
-"${commit_git[@]}" commit -a -m "$message"
+git commit -a -m "$message"
 "${network_git[@]}" push origin "HEAD:refs/heads/$branch"

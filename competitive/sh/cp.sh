@@ -15,7 +15,7 @@ for argument in "$@"; do
     elif [[ ${#time_args[@]} -eq 0 && "$argument" =~ ^[0-9]{1,9}(\.[0-9]{1,6})?$ && "$argument" =~ [1-9] ]]; then
         time_args=(--time-limit "$argument")
     else
-        echo "Usage: cp [-a] [-t | seconds]" >&2
+        echo "Usage: c [-a] [-t | seconds]" >&2
         exit 2
     fi
 done

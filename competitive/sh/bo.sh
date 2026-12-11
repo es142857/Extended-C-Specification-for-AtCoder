@@ -7,7 +7,7 @@ EMBED_ACL=false
 TIME_LIMIT=
 mode_given=false
 usage() {
-    echo "Usage: bo [-a] [-t | seconds] [run|build|translate|term]" >&2
+    echo "Usage: b [-a] [-t | seconds] [run|build|translate|term]" >&2
     exit 2
 }
 for argument in "$@"; do
@@ -52,7 +52,7 @@ if [[ ! -s copier.txt ]]; then
         >"$clipboard_file" 2>/dev/null; then
         cp -- "$clipboard_file" copier.txt
     else
-        echo "bo: clipboard does not contain text; keeping copier.txt empty." >&2
+        echo "b: clipboard does not contain text; keeping copier.txt empty." >&2
     fi
     rm -f -- "$clipboard_file"
 fi
@@ -118,7 +118,7 @@ if [[ "$MODE" == "term" ]]; then
 fi
 
 if [[ "$MODE" != "run" ]]; then
-    echo "Usage: bo [-a] [run|build|translate|term]" >&2
+    echo "Usage: b [-a] [run|build|translate|term]" >&2
     exit 2
 fi
 
