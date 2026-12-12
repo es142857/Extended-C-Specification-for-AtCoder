@@ -341,7 +341,7 @@ def receiver_start(source: str, dot: int, mask: list[bool]) -> int:
                     word_start -= 1
                 if source[word_start:word_end] in {
                     "if", "for", "while", "switch", "catch",
-                    "rep", "rrep", "range", "rrange", "srange", "rsrange",
+                    "rep",
                     "subset",
                 }:
                     break
@@ -455,6 +455,7 @@ def translate_function_map_calls(source: str) -> str:
                 "ll": "stoll",
                 "min": "my_min",
                 "max": "my_max",
+                "reverse": "[](auto v){std::reverse(v.begin(),v.end());return v;}",
             }.get(function, function)
 
             replacement = f"({receiver}).map({function})"
@@ -1130,7 +1131,7 @@ def leading_loop_prefix_end(source: str) -> int:
     """Return the end of chained loop headers at the start of a statement."""
     mask = code_mask(source)
     position = len(source) - len(source.lstrip(" \t"))
-    loop_names = {"for", "rep", "rrep", "range", "rrange", "srange", "rsrange", "subset"}
+    loop_names = {"for", "rep", "subset"}
     found = False
     while position < len(source):
         match = re.match(r"[A-Za-z_]\w*", source[position:])
@@ -1485,47 +1486,51 @@ def translate_inferred_bool_matrices(source: str) -> str:
 ARITHMETIC_TOKEN = re.compile(
     r"(?:0[xX][0-9a-fA-F']+(?:\.[0-9a-fA-F']*)?(?:[pP][+-]?\d[\d']*)?|0[bB][01']+|"
     r"(?:\d[\d']*(?:\.[\d']*)?|\.\d[\d']*)(?:[eE][+-]?\d[\d']*)?)[A-Za-z_0-9]*"
-    r"|[A-Za-z_]\w*|\*\*|::|->|\+\+|--|<<=|>>=|[+*/%&|^!=<>-]=|&&|\|\||[^\s]"
+    r"|[A-Za-z_]\w*|\*\*|<=>|::|->|\+\+|--|<<=|>>=|[+*/%&|^!=<>-]=|&&|\|\||[^\s]"
 )
+
+
+def expression_tokens(source: str) -> list[tuple[str, int, int]]:
+    mask = code_mask(source)
+    comments = comment_mask(source)
+    directives = {
+        match.start(): match.end()
+        for match in re.finditer(r"(?m)^[ \t]*#[^\n]*", source)
+        if mask[match.start()]
+    }
+    tokens: list[tuple[str, int, int]] = []
+    position = 0
+    while position < len(source):
+        start = position
+        if position in directives:
+            position = directives[position]
+            tokens.append(("", start, position))
+        elif not mask[position]:
+            is_comment = comments[position]
+            while position < len(source) and not mask[position] and comments[position] == is_comment:
+                position += 1
+            if not is_comment:
+                tokens.append(("literal", start, position))
+        elif (match := ARITHMETIC_TOKEN.match(source, position)) is not None:
+            position = match.end()
+            tokens.append((match[0], start, position))
+        else:
+            position += 1
+    return tokens
 
 
 def translate_python_arithmetic(source: str, type_names: set[str]) -> str:
     """Rewrite power and remainder while preserving C++ postfix expressions."""
     control = {
         "if", "elif", "else", "while", "for", "switch", "catch", "return",
-        "co_return", "throw", "rep", "rrep", "range", "rrange", "srange",
-        "rsrange", "subset", "case", "operator",
+        "co_return", "throw", "rep",
+        "subset", "case", "operator",
     }
     prefix = {"+", "-", "!", "~", "*", "&", "++", "--"}
     bracket_pairs = {"(": ")", "[": "]", "{": "}"}
 
     while "%" in source or "**" in source:
-        mask = code_mask(source)
-        comments = comment_mask(source)
-        directives = {
-            match.start(): match.end()
-            for match in re.finditer(r"(?m)^[ \t]*#[^\n]*", source)
-            if mask[match.start()]
-        }
-        tokens: list[tuple[str, int, int]] = []
-        position = 0
-        while position < len(source):
-            start = position
-            if position in directives:
-                position = directives[position]
-                tokens.append(("", start, position))
-            elif not mask[position]:
-                is_comment = comments[position]
-                while position < len(source) and not mask[position] and comments[position] == is_comment:
-                    position += 1
-                if not is_comment:
-                    tokens.append(("literal", start, position))
-            elif (match := ARITHMETIC_TOKEN.match(source, position)) is not None:
-                position = match.end()
-                tokens.append((match[0], start, position))
-            else:
-                position += 1
-
+        tokens = expression_tokens(source)
         values = [token[0] for token in tokens]
         pairs: dict[int, int] = {}
         openings: list[int] = []
@@ -1691,6 +1696,142 @@ def translate_python_arithmetic(source: str, type_names: set[str]) -> str:
     return source
 
 
+def translate_chained_comparisons(source: str, type_names: set[str]) -> str:
+    """Evaluate comparison operands from left to right, stopping on failure."""
+    comparisons = {"<", "<=", ">", ">=", "==", "!="}
+    boundaries = {
+        "", ";", ",", "?", ":", "&&", "||", "=", "+=", "-=", "*=", "/=",
+        "%=", "&=", "|=", "^=", "<<=", ">>=", "<=>", "return", "co_return", "throw",
+        "if", "else", "while", "for", "switch", "case", "operator",
+    }
+    control_headers = {"if", "while", "for", "switch", "catch"}
+    brackets = {"(": ")", "[": "]", "{": "}"}
+    counter = 0
+    while True:
+        tokens = expression_tokens(source)
+        values = [token[0] for token in tokens]
+        groups: dict[int, int] = {}
+        stack: list[int] = []
+        for i, value in enumerate(values):
+            if value in brackets:
+                stack.append(i)
+            elif stack and value == brackets[values[stack[-1]]]:
+                groups[stack.pop()] = i
+
+        def angle_end(start: int) -> int | None:
+            if start == 0 or not re.fullmatch(r"[A-Za-z_]\w*", values[start - 1]):
+                return None
+            known = values[start - 1] in type_names | {
+                "template", "static_cast", "dynamic_cast", "reinterpret_cast", "const_cast"
+            } or (start >= 2 and values[start - 2] == "::")
+            depth = 1
+            i = start + 1
+            while i < len(values):
+                value = values[i]
+                if value in boundaries - ({",", "="} if known else {","}) or value in comparisons - {"<", ">"}:
+                    return None
+                if value == "<":
+                    depth += 1
+                elif value == ">":
+                    depth -= 1
+                    if depth == 0:
+                        followed_by_call = i + 1 < len(values) and values[i + 1] in {"(", "{", "::"}
+                        type_arguments = values[start + 1] in type_names or "," in values[start + 1:i]
+                        if known or (followed_by_call and type_arguments):
+                            return i
+                        return None
+                elif i in groups:
+                    i = groups[i]
+                i += 1
+            return None
+
+        candidate = None
+
+        def scan(begin: int, end: int, capture: bool) -> None:
+            nonlocal candidate
+            segment: list[tuple[int, int]] = []
+            operators: list[int] = []
+
+            def flush() -> None:
+                nonlocal candidate
+                if (candidate is None and len(operators) >= 2 and operators[0] > 0
+                    and operators[-1] < len(segment) - 1
+                    and all(b > a + 1 for a, b in zip(operators, operators[1:]))):
+                    candidate = segment[:], operators[:], capture
+                segment.clear()
+                operators.clear()
+
+            i = begin
+            while i < end and candidate is None:
+                value = values[i]
+                if i in groups and groups[i] < end:
+                    close = groups[i]
+                    local_scope = value == "{" and i > 0 and values[i - 1] in {")", "]", "mutable", "noexcept", "const"}
+                    scan(i + 1, close, capture or local_scope)
+                    if i and values[i - 1] in control_headers:
+                        flush()
+                    elif value == "{" and i and values[i - 1] == ")":
+                        flush()
+                    else:
+                        segment.append((i, close))
+                    i = close + 1
+                    continue
+                if value in boundaries:
+                    flush()
+                elif value == "<" and (close := angle_end(i)) is not None:
+                    segment.append((i, close))
+                    i = close + 1
+                    continue
+                elif (value in {"<", ">"} and i + 1 < end
+                      and values[i + 1] == value and tokens[i][2] == tokens[i + 1][1]):
+                    segment.append((i, i + 1))
+                    i += 2
+                    continue
+                else:
+                    if value in comparisons:
+                        operators.append(len(segment))
+                    segment.append((i, i))
+                i += 1
+            flush()
+
+        scan(0, len(tokens), False)
+        if candidate is None:
+            return source
+        segment, operators, capture = candidate
+        counter += 1
+        while f"__ecpp_cmp{counter}_" in source:
+            counter += 1
+        prefix = f"__ecpp_cmp{counter}_"
+        start = tokens[segment[0][0]][1]
+        end = tokens[segment[-1][1]][2]
+        cursor = start
+        pieces = []
+        ops = []
+        for index in operators:
+            op, left, right = tokens[segment[index][0]]
+            pieces.append(source[cursor:left])
+            ops.append(op)
+            cursor = right
+        pieces.append(source[cursor:end])
+        generated = ["([&](){" if capture else "([](){"]
+        for i, operand in enumerate(pieces):
+            value = f"{prefix}{i}"
+            raw = f"{value}r"
+            kind = f"{value}t"
+            generated.append(f"auto&& {raw}=({operand});")
+            generated.append(f"using {kind}=std::remove_reference_t<decltype({raw})>;")
+            generated.append(
+                f"std::conditional_t<std::is_scalar_v<{kind}>,{kind},decltype({raw})>"
+                f" {value}=static_cast<decltype({raw})>({raw});"
+            )
+            if i:
+                check = f"({prefix}{i-1}{ops[i-1]}{value})"
+                generated.append(f"if(!bool({check}))return false;" if i < len(ops)
+                                 else f"return bool({check});")
+        generated.append("}())")
+        source = source[:start] + "".join(generated) + source[end:]
+
+
 def translate_iota_calls(source: str) -> str:
     """Route unqualified ecpp `iota(...)` calls away from `std::iota`."""
     call = re.compile(r"(?<![\w.:>])iota(?P<spacing>[ \t]*)\(")
@@ -1723,6 +1864,8 @@ def translate_rep_shorthand(source: str) -> str:
         arguments = split_top_level_commas(masked_arguments)
         if len(arguments) != 1 or not argument_text.strip():
             continue
+        while re.search(rf"\b__p{counter}\b", source):
+            counter += 1
         insertions.append((opening + 1, f"__p{counter}, "))
         counter += 1
 
@@ -1734,14 +1877,12 @@ def translate_rep_shorthand(source: str) -> str:
 def translate_loop_macros(source: str) -> str:
     """Expand loop shorthands with every bound evaluated exactly once."""
     call = re.compile(
-        r"(?<![\w.:>])(?P<name>rep|range|rrep|srange|rrange|rsrange|subset)"
+        r"(?<![\w.:>])(?P<name>rep|subset)"
         r"[ \t]*\("
     )
     mask = code_mask(source)
     replacements: list[tuple[int, int, str]] = []
     counter = 1
-    arities = {"rep": 2, "range": 3, "rrep": 2, "srange": 4,
-               "rrange": 3, "rsrange": 4, "subset": 2}
     for match in call.finditer(source):
         if not mask[match.start()]:
             continue
@@ -1751,7 +1892,7 @@ def translate_loop_macros(source: str) -> str:
             source[opening + 1 : closing]
         )]
         name = match.group("name")
-        if len(arguments) != arities[name] or not all(arguments):
+        if len(arguments) not in ({2, 3, 4} if name == "rep" else {2}) or not all(arguments):
             continue
         variable, *values = arguments
         if not re.fullmatch(r"[A-Za-z_]\w*", variable):
@@ -1761,34 +1902,25 @@ def translate_loop_macros(source: str) -> str:
         prefix = f"__l{counter}_"
         counter += 1
         if name == "rep":
-            replacement = (
-                f"for(int {variable}=0,{prefix}end=({values[0]});"
-                f"{variable}<{prefix}end;++{variable})"
-            )
-        elif name == "range":
-            replacement = (
-                f"for(int {variable}=({values[0]}),{prefix}end=({values[1]});"
-                f"{variable}<{prefix}end;++{variable})"
-            )
-        elif name == "rrep":
-            replacement = f"for(int {variable}=({values[0]})-1;{variable}>=0;--{variable})"
-        elif name == "rrange":
-            replacement = (
-                f"for(int {prefix}begin=({values[0]}),{variable}=({values[1]})-1;"
-                f"{variable}>={prefix}begin;--{variable})"
-            )
-        elif name == "srange":
-            replacement = (
-                f"for(int {variable}=({values[0]}),{prefix}end=({values[1]}),"
-                f"{prefix}step=({values[2]});{variable}<{prefix}end;"
-                f"{variable}+={prefix}step)"
-            )
-        elif name == "rsrange":
-            replacement = (
-                f"for(int {prefix}begin=({values[0]}),{variable}=({values[1]})-1,"
-                f"{prefix}step=({values[2]});{variable}>={prefix}begin;"
-                f"{variable}-={prefix}step)"
-            )
+            if len(values) == 1:
+                values.insert(0, "0")
+            start, stop = values[:2]
+            cursor, end, stride = (prefix + part for part in ("i", "end", "step"))
+            if len(values) == 2:
+                replacement = (
+                    f"for(ll {cursor}=(ll)({start}),{end}=(ll)({stop});"
+                    f"{cursor}<{end};++{cursor})"
+                )
+            else:
+                step = values[2]
+                replacement = (
+                    f"for(__int128 {cursor}=(ll)({start}),{end}=(ll)({stop}),"
+                    f"{stride}=(ll)({step});"
+                    f"{stride}>0?{cursor}<{end}:{stride}<0?{cursor}>{end}:"
+                    'throw invalid_argument("iota() arg 3 must not be zero");'
+                    f"{cursor}+={stride})"
+                )
+            replacement += f"if(int {variable}=(int){cursor};false){{}}else "
         else:
             replacement = (
                 f"for(int {prefix}mask=({values[0]}),{variable}={prefix}mask;"
@@ -1820,18 +1952,19 @@ def translate_nonloop_macros(source: str) -> str:
     for match in token_pattern.finditer(source):
         if mask[match.start()]:
             replacements.append((match.start(), match.end(), tokens[match.group()]))
-    call_pattern = re.compile(r"(?<![\w.:>])(?P<name>min|max)[ \t]*\(")
+    call_aliases = {"min": "my_min", "max": "my_max", "popcnt": "__builtin_popcount"}
+    call_pattern = re.compile(r"(?<![\w.:>])(?P<name>min|max|popcnt)[ \t]*\(")
     for match in call_pattern.finditer(source):
         if mask[match.start()]:
             replacements.append(
-                (match.start(), match.end() - 1, f"my_{match.group('name')}")
+                (match.start(), match.end() - 1, call_aliases[match.group("name")])
             )
     for start, end, replacement in sorted(replacements, reverse=True):
         source = source[:start] + replacement + source[end:]
 
     mask = code_mask(source)
     replacements = []
-    call_pattern = re.compile(r"(?<![\w.:>])(?P<name>finish|stf)[ \t]*\(")
+    call_pattern = re.compile(r"(?<![\w.:>])(?P<name>finish|stf|inp)[ \t]*\(")
     counter = 1
     for match in call_pattern.finditer(source):
         if not mask[match.start()]:
@@ -1844,6 +1977,8 @@ def translate_nonloop_macros(source: str) -> str:
             continue
         if name == "finish":
             replacement = f"{{print(({argument}));return;}}"
+        elif name == "inp":
+            replacement = f"(cin>>({argument}))"
         else:
             hidden = f"__T{counter}"
             counter += 1
@@ -1920,7 +2055,7 @@ def translate_macro_syntax(source: str) -> str:
     source = translate_rep_shorthand(source)
     source = translate_loop_macros(source)
     source = translate_nonloop_macros(source)
-    return translate_all_calls(source)
+    return translate_all_calls(translate_reverse_calls(source))
 
 
 def translate_reverse_calls(source: str) -> str:
@@ -1943,9 +2078,11 @@ def translate_reverse_calls(source: str) -> str:
         arguments = split_top_level_commas(masked_arguments)
         if len(arguments) != 1 or not arguments[0].strip():
             continue
-        replacements.append((match.start(), opening, "std::ranges::reverse"))
+        if re.match(r"all[ \t]*\(", arguments[0].lstrip()):
+            continue
+        replacements.extend(((opening + 1, opening + 1, "all("), (closing, closing, ")")))
 
-    for start, end, replacement in reversed(replacements):
+    for start, end, replacement in sorted(replacements, reverse=True):
         source = source[:start] + replacement + source[end:]
     return source
 
@@ -2354,8 +2491,8 @@ def translate_function_return_types(source: str) -> str:
         r"(?:->[^{}\r\n]+)?[ \t]*\{"
     )
     excluded = {
-        "if", "elif", "for", "while", "switch", "catch", "rep", "rrep",
-        "range", "rrange", "srange", "rsrange", "subset",
+        "if", "elif", "for", "while", "switch", "catch", "rep",
+        "subset",
     }
     mask = code_mask(source)
     insertions: list[int] = []
@@ -2371,7 +2508,9 @@ def translate_function_return_types(source: str) -> str:
     return source
 
 
-def implicit_lambda_return_body(body: str, type_names: set[str]) -> str:
+def implicit_lambda_return_body(
+    body: str, type_names: set[str], *, discard_chmax: bool = True
+) -> str:
     """Return the final top-level expression, leaving final operations alone."""
     mask = code_mask(body)
     comments = comment_mask(body)
@@ -2452,7 +2591,9 @@ def implicit_lambda_return_body(body: str, type_names: set[str]) -> str:
     if not clean:
         return body
     if clean == ";":
-        translated = implicit_lambda_return_body(body[:first_code], type_names)
+        translated = implicit_lambda_return_body(
+            body[:first_code], type_names, discard_chmax=discard_chmax
+        )
         return translated + body[first_code:]
 
     def terminate_statement() -> str:
@@ -2474,11 +2615,8 @@ def implicit_lambda_return_body(body: str, type_names: set[str]) -> str:
         "for",
         "goto",
         "if",
-        "range",
         "rep",
         "return",
-        "rrep",
-        "srange",
         "switch",
         "throw",
         "try",
@@ -2507,6 +2645,10 @@ def implicit_lambda_return_body(body: str, type_names: set[str]) -> str:
     # subscripts, braced initializers, or nested lambdas do not count here.
     expression = body[first_code : expression_last + 1]
     expression_mask = code_mask(expression)
+    if discard_chmax and (call := re.match(r"chmax\s*\(", clean)):
+        opening = call.end() - 1
+        if find_closing_paren(expression, opening, expression_mask) == len(expression) - 1:
+            return terminate_statement()
     round_depth = square_depth = brace_depth = 0
     for index, character in enumerate(expression):
         if not expression_mask[index]:
@@ -2681,7 +2823,7 @@ def translate_function_implicit_returns(source: str, type_names: set[str]) -> st
         r"(?:(?:const|noexcept|override|final)[ \t]*)*"
         r"(?:->[^{}\r\n]+)?)[ \t]*\{"
     )
-    excluded = {"if", "for", "while", "switch", "catch", "rep", "range"}
+    excluded = {"if", "for", "while", "switch", "catch", "rep"}
     while True:
         mask = code_mask(source)
         candidates: list[tuple[int, int]] = []
@@ -2697,7 +2839,7 @@ def translate_function_implicit_returns(source: str, type_names: set[str]) -> st
         changed = False
         for opening, closing in reversed(candidates):
             body = source[opening + 1 : closing]
-            translated = implicit_lambda_return_body(body, type_names)
+            translated = implicit_lambda_return_body(body, type_names, discard_chmax=False)
             if translated == body:
                 continue
             source = source[: opening + 1] + translated + source[closing:]
@@ -3104,7 +3246,7 @@ def translate_implicit_let_declarations(
         scopes[-1].update(explicit_declaration_names(code, type_names))
         block_names: set[str] = set()
         for loop_match in re.finditer(
-            r"\b(?:rep|rrep)[ \t]*\([ \t]*([A-Za-z_]\w*)[ \t]*,",
+            r"\bif\(int ([A-Za-z_]\w*)=\(int\)__l\d+_i;false\)\{\}else",
             code,
         ):
             block_names.add(loop_match.group(1))
@@ -3140,7 +3282,9 @@ def translate_implicit_let_declarations(
                         explicit_declaration_names(parameter.strip(), type_names)
                     )
 
-        for character in code[brace_scan_start:]:
+        # The generated empty branch does not contain the loop body.
+        scope_code = re.sub(r"(;false\))\{\}(else\b)", r"\1  \2", code)
+        for character in scope_code[brace_scan_start:]:
             if character == "{":
                 scopes.append(set())
                 if block_names:
@@ -4134,7 +4278,6 @@ def translate(
     translated_main = translate_pair_member_aliases(translated_main)
     translated_main = translate_inferred_pairs(translated_main)
     translated_main = translate_macro_syntax(translated_main)
-    translated_main = translate_reverse_calls(translated_main)
     translated_main = translate_bound_calls(translated_main)
     translated_main = translate_count_calls(translated_main)
     translated_main = translate_iota_calls(translated_main)
@@ -4164,7 +4307,7 @@ def translate(
         "preamble.ecpp": translate_casts(
             translate_let_declarations(translated_preamble)
         ),
-        "main.ecpp": wrap_solve_if_missing(main_body),
+        "main.ecpp": translate_chained_comparisons(wrap_solve_if_missing(main_body), type_names),
     }
     if acl_include:
         header = "#include<bits/stdc++.h>"
