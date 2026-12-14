@@ -1519,6 +1519,109 @@ def expression_tokens(source: str) -> list[tuple[str, int, int]]:
     return tokens
 
 
+def translate_sequence_indices(source: str, type_names: set[str]) -> str:
+    """Route subscripts through type-aware indexing without rewriting declarators."""
+    tokens = expression_tokens(source)
+    values = [token[0] for token in tokens]
+    brackets = {"(": ")", "[": "]", "{": "}"}
+    pairs: dict[int, int] = {}
+    stack: list[int] = []
+    for i, value in enumerate(values):
+        if value in brackets:
+            stack.append(i)
+        elif stack and value == brackets[values[stack[-1]]]:
+            opening = stack.pop()
+            pairs[i], pairs[opening] = opening, i
+
+    types = type_names | set(re.findall(r"\b(?:class|typename)\s+([A-Za-z_]\w*)", source))
+    keywords = types | {
+        "auto", "if", "while", "for", "switch", "catch", "return", "co_return",
+        "throw", "else", "case", "operator", "new", "delete", "sizeof", "alignof",
+    }
+
+    def identifier(i: int) -> bool:
+        return i >= 0 and bool(re.fullmatch(r"[A-Za-z_]\w*", values[i]))
+
+    def angle_start(i: int) -> int | None:
+        depth = 1
+        for j in range(i - 1, -1, -1):
+            if values[j] == ">":
+                depth += 1
+            elif values[j] == "<":
+                depth -= 1
+                if depth == 0:
+                    return j - 1 if identifier(j - 1) else None
+            elif values[j] in {";", "{", "}", "=", "&&", "||"}:
+                break
+        return None
+
+    def postfix(i: int) -> int | None:
+        if i < 0:
+            return None
+        token = values[i]
+        if token in {")", "]", "}"} and i in pairs:
+            opening = pairs[i]
+            if token == ")" and opening and values[opening - 1] in {
+                "if", "while", "for", "switch", "catch"
+            }:
+                return None
+            previous = opening - 1
+            receiver = None
+            if previous >= 0 and "\n" not in source[tokens[previous][2]:tokens[opening][1]]:
+                if values[previous] in types and token in {")", "}"}:
+                    receiver = previous
+                elif values[previous] == ">":
+                    receiver = angle_start(previous)
+                else:
+                    receiver = postfix(previous)
+            if receiver is None and token != ")":
+                return None
+            start = opening if receiver is None else receiver
+        elif identifier(i) and token not in keywords:
+            start = i
+        else:
+            return None
+        while start >= 2 and values[start - 1] in {".", "->", "::"}:
+            receiver = postfix(start - 2)
+            if receiver is None:
+                break
+            start = receiver
+        if start and values[start - 1] == "::":
+            start -= 1
+        return start
+
+    edits: list[tuple[int, str]] = []
+    for opening, value in enumerate(values):
+        if value != "[" or opening not in pairs:
+            continue
+        closing = pairs[opening]
+        if closing <= opening + 1 or values[opening + 1] in {"[", "{"}:
+            continue
+        previous = opening - 1
+        start = postfix(previous)
+        if start is None or "\n" in source[tokens[previous][2]:tokens[opening][1]]:
+            continue
+        if identifier(start) and start:
+            before = start - 1
+            while before >= 0 and values[before] in {"*", "&", "&&", "const", "volatile"}:
+                before -= 1
+            if before >= 0 and (
+                values[before] in types | {"auto"}
+                or (values[before] == ">" and (base := angle_start(before)) is not None
+                    and values[base] in types)
+            ):
+                continue
+        i = opening + 1
+        while i < closing and values[i] != ",":
+            i = pairs.get(i, i) + 1
+        if i != closing:
+            continue  # Preserve native multi-argument subscripts.
+        edits.extend(((tokens[start][1], "__ecpp_subscript("), (tokens[opening][1], ")")))
+    for position, insertion in sorted(edits, reverse=True):
+        source = source[:position] + insertion + source[position:]
+    return source
+
+
 def translate_python_arithmetic(source: str, type_names: set[str]) -> str:
     """Rewrite power and remainder while preserving C++ postfix expressions."""
     control = {
@@ -4307,7 +4410,10 @@ def translate(
         "preamble.ecpp": translate_casts(
             translate_let_declarations(translated_preamble)
         ),
-        "main.ecpp": translate_chained_comparisons(wrap_solve_if_missing(main_body), type_names),
+        "main.ecpp": translate_sequence_indices(
+            translate_chained_comparisons(wrap_solve_if_missing(main_body), type_names),
+            type_names,
+        ),
     }
     if acl_include:
         header = "#include<bits/stdc++.h>"
