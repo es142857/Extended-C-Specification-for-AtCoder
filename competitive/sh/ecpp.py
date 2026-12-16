@@ -453,6 +453,7 @@ def translate_function_map_calls(source: str) -> str:
             function = {
                 "int": "stoi",
                 "ll": "stoll",
+                "mint": "[](auto v){if constexpr(std::is_same_v<decltype(v),str>)return mint(stoll(v));else return mint(v);}",
                 "min": "my_min",
                 "max": "my_max",
                 "reverse": "[](auto v){std::reverse(v.begin(),v.end());return v;}",
@@ -2276,6 +2277,8 @@ BUILTIN_TYPE_NAMES = {
     "uomap",
     "uoset",
     "unsigned",
+    "fen",
+    "fenwick_tree",
     "vec",
     "vector",
     "void",
@@ -2289,8 +2292,9 @@ def translate_container_type_names(source: str) -> str:
         "set": "uoset",
         "stmap": "std::map",
         "stset": "std::set",
+        "fen": "atcoder::fenwick_tree",
     }
-    pattern = re.compile(r"\b(stmap|stset|map|set)(?=[ \t\r\n]*<)")
+    pattern = re.compile(r"\b(stmap|stset|map|set|fen)(?=[ \t\r\n]*<)")
     mask = code_mask(source)
     output: list[str] = []
     position = 0
@@ -3970,6 +3974,79 @@ def insert_line_semicolons(source: str) -> str:
     return "".join(output)
 
 
+def translate_solve_rebindings(source: str) -> str:
+    """Let C++ resolve the type of each straight-line inferred assignment."""
+    tokens = expression_tokens(source)
+    values = [token[0] for token in tokens]
+    solve = next((i + 4 for i in range(len(values) - 4)
+                  if values[i:i+5] == ["void", "solve", "(", ")", "{"]), None)
+    if solve is None:
+        return source
+
+    inferred: set[str] = set()
+    edits: list[tuple[int, int, str]] = []
+    brackets = {"(": ")", "[": "]", "{": "}"}
+    stack: list[str] = []
+    start = solve + 1
+    serial = 0
+    rebindings = 0
+
+    for i in range(start, len(tokens)):
+        value = values[i]
+        if not stack and value == "}":
+            if rebindings:
+                edits.append((tokens[i][1], tokens[i][1], "}" * rebindings))
+            break
+        if value in brackets:
+            stack.append(brackets[value])
+        elif stack and value == stack[-1]:
+            stack.pop()
+            if not stack and value == "}" and values[start] in {"if", "for", "while", "try", "switch", "else", "catch"}:
+                start = i + 1
+        if stack:
+            continue
+        if value == "":
+            if start == i:
+                start += 1
+            continue
+        if value != ";":
+            continue
+        statement = [j for j in range(start, i) if values[j]]
+        start = i + 1
+        if not statement:
+            continue
+        declaration = values[statement[0]] == "auto"
+        offset = int(declaration)
+        if len(statement) < offset + 3:
+            continue
+        name_index, equals = statement[offset:offset+2]
+        name = values[name_index]
+        if values[equals] != "=" or not re.fullmatch(r"[A-Za-z_]\w*", name):
+            continue
+        if declaration:
+            inferred.add(name)
+            continue
+        if name not in inferred or values[statement[offset+2]] == "{":
+            continue
+        serial += 1
+        while f"__ecpp_reassigned_{serial}" in source:
+            serial += 1
+        temporary = f"__ecpp_reassigned_{serial}"
+        rhs_start = tokens[equals][2]
+        rhs_end = tokens[i][1]
+        edits.extend((
+            (tokens[name_index][1], rhs_start,
+             f"decltype(auto) {temporary}=__ecpp_reassign({name},("),
+            (rhs_end, tokens[i][2],
+             f"));{{decltype({temporary}) {name}=std::forward<decltype({temporary})>({temporary});"),
+        ))
+        rebindings += 1
+
+    for start, end, replacement in reversed(edits):
+        source = source[:start] + replacement + source[end:]
+    return source
+
+
 def wrap_solve_if_missing(source: str) -> str:
     """Treat a program without a solve definition as the body of solve()."""
     solve_definition = re.compile(r"\bvoid[ \t\r\n]+solve[ \t\r\n]*"
@@ -4411,7 +4488,9 @@ def translate(
             translate_let_declarations(translated_preamble)
         ),
         "main.ecpp": translate_sequence_indices(
-            translate_chained_comparisons(wrap_solve_if_missing(main_body), type_names),
+            translate_chained_comparisons(
+                translate_solve_rebindings(wrap_solve_if_missing(main_body)), type_names
+            ),
             type_names,
         ),
     }
