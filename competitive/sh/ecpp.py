@@ -2202,6 +2202,27 @@ def translate_reverse_calls(source: str) -> str:
     return source
 
 
+def translate_graph_sources(source: str) -> str:
+    """Normalize scalar start vertices without copying vector arguments."""
+    pattern = re.compile(r"(?<![\w.:>])(?:bfs|dij)[ \t]*\(")
+    mask = code_mask(source)
+    replacements = []
+    for match in pattern.finditer(source):
+        if not mask[match.start()]:
+            continue
+        opening = match.end() - 1
+        closing = find_closing_paren(source, opening, mask)
+        arguments = source[opening + 1:closing]
+        parts = split_top_level_commas(arguments)
+        if len(parts) != 2:
+            continue
+        start = opening + 2 + len(parts[0])
+        replacements.extend(((start, "__ecpp_sources("), (closing, ")")))
+    for index, inserted in sorted(replacements, reverse=True):
+        source = source[:index] + inserted + source[index:]
+    return source
+
+
 def translate_bound_calls(source: str) -> str:
     """Allow `lower_bound(range, value)` and `upper_bound(range, value)`."""
     call = re.compile(r"(?<![\w.:>])(?P<name>lower_bound|upper_bound)[ \t]*\(")
@@ -4486,6 +4507,7 @@ def translate(
     implicit_main = translate_function_map_calls(implicit_main)
     implicit_main = translate_python_arithmetic(implicit_main, type_names)
     implicit_main = translate_while_conditions(implicit_main)
+    implicit_main = translate_graph_sources(implicit_main)
 
     main_body = translate_casts(
         translate_let_declarations(

@@ -210,6 +210,28 @@ print(c.sum(0, 2, 1, 3)) // 16
 Both forms preserve the source element type, including `int` and `ll`, and
 accept empty ranges. `cumsum2` asserts that all rows have the same length.
 
+`imos(n)` and `imos2(n,m)` initialize zero-filled difference arrays of
+length `n` and shape `n × m`, respectively. Both use `ll` by default.
+An explicit element type can be supplied with `imos<S>(n)` or
+`imos2<S>(n,m)`.
+
+```cpp
+a = imos(5)
+a.add(1, 4, 3)
+a.add(2, 5, -1)
+print(a.get()) // 0 3 2 2 -1
+
+b = imos2(2, 3)
+b.add(0, 1, 2, 3, 4)
+print(b.get()) // {{0,4,4},{0,4,4}}
+```
+
+`imos.add(l,r,x)` adds `x` to the half-open interval `[l,r)`.
+`imos2.add(x1,y1,x2,y2,v)` adds `v` to the rectangle
+`[x1,x2) × [y1,y2)`. Both use 0-based indices and take O(1) per update.
+`get()` reconstructs the accumulated values in O(n) or O(nm), respectively.
+It can be called repeatedly, including after additional updates.
+
 `min(values)` and `max(values)` return the smallest and largest elements of a
 nonempty vector while preserving its element type. Calls with
 two or more ordinary arguments continue to use the normal value comparison:
@@ -648,8 +670,8 @@ print(f.sum(0, 3))  // 7
 The graph helpers accept adjacency lists directly:
 
 ```cpp
-vector<int> d1 = bfs(unweighted);
-auto d2 = dij(weighted, source);
+vector<int> d1 = bfs(unweighted, vec{0, 2});
+auto d2 = dij(weighted, vec{0, 2});
 auto weight = MST(weighted_for_mst);
 LCA ancestor(tree, 0);
 int p = ancestor.lca(a, b);
@@ -657,10 +679,18 @@ auto path_length = ancestor.dis(a, b);
 
 ```
 
-`bfs(G, s=0)` takes `vec<vec<int>>` and returns distances with `-1` for
-unreachable vertices. `dij(G, s=0)` takes `vec<vec<{int,S}>>` with edges
+`bfs(G, sources)` takes `vec<vec<int>>` and returns a `vec<int>` of
+minimum distances from any source, with `-1` for unreachable vertices.
+`dij(G, sources)` takes `vec<vec<{int,S}>>` with edges
 `{destination, weight}` and nonnegative weights. It returns a `vec<S>` of
-distances, with `numeric_limits<S>::max()` for unreachable vertices.
+minimum distances from any source, with `numeric_limits<S>::max()` for
+unreachable vertices.
+
+Both accept a `vec<int>` of source vertices. A scalar source `s` is
+automatically converted to `vec{s}` by the transpiler, so `bfs(G,s)`
+and `dij(G,s)` remain valid. Omitting the source uses `vec{0}`.
+Duplicate sources are allowed, and an empty source vector leaves every
+vertex unreachable.
 `MST(G)` takes `vec<vec<{S,int}>>` with edges `{weight, destination}` and
 returns `numeric_limits<S>::max()` if the graph is disconnected.
 
@@ -915,6 +945,20 @@ error. Every overload returns `vector<int>`.
 `LIS(a)` returns the length of the longest strictly increasing subsequence.
 It uses only `operator<` to compare elements, returns zero for an empty
 vector, and runs in O(n log n).
+
+`cmp(a)` performs coordinate compression and returns a pair containing the
+compressed `vec<int>` and an `unordered_map` from original values to their
+0-based ranks in ascending order. Equal elements receive the same rank.
+
+```cpp
+[a, m] = cmp(vec{50, 10, 50, 30})
+print(a)     // 2 0 2 1
+print(m[30]) // 1
+```
+
+Construction takes O(n log n) expected time, and map lookup takes O(1)
+expected time. Keys must be ordered and hashable. Pair and tuple keys are
+also supported when their elements are hashable.
 
 `wavelet(a)` constructs a Wavelet Matrix over a vector of ordered values.
 Queries use 0-based half-open intervals `[l,r)`.
