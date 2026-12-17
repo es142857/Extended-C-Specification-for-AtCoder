@@ -30,29 +30,28 @@ checkout="$scratch/checkout"
 "${network_git[@]}" clone --quiet --depth 1 --single-branch --no-tags \
     --branch "$branch" -c core.autocrlf=false -- "$remote" "$checkout"
 cd "$checkout"
-git ls-files -z -- competitive/ > "$scratch/tracked"
-
-while IFS= read -r -d '' path; do
-    case "$path" in
-        competitive/.bashrc|competitive/preamble.ecpp|competitive/judge.py|\
-        competitive/sh/bo.sh|competitive/sh/copier.py|competitive/sh/cp.sh|\
-        competitive/sh/ecpp.py|competitive/sh/init.sh|competitive/sh/push.sh) ;;
-        *) continue ;;
-    esac
-    source_path="$live/${path#competitive/}"
+shopt -s nullglob
+source_paths=("$live/README-Extended-Cpp.md" "$live/.bashrc" "$live/judge.py" "$live/preamble.ecpp"
+              "$live"/sh/*.sh "$live"/sh/*.py)
+for source_path in "${source_paths[@]}"; do
+    path="competitive/${source_path#"$live/"}"
     [[ -f "$source_path" ]] || continue
-    if [[ ! -f "$path" || "$(realpath -e -- "$path")" != "$checkout/$path" ||
-          "$(realpath -e -- "$source_path")" != "$source_path" ]]; then
+    destination_parent="$checkout/${path%/*}"
+    if [[ "$(realpath -m -- "$destination_parent")" != "$destination_parent" ||
+          "$(realpath -e -- "$source_path")" != "$source_path" ||
+          -L "$path" || ( -e "$path" && ! -f "$path" ) ]]; then
         echo "push: skipping linked or non-regular file $path" >&2
         continue
     fi
+    mkdir -p -- "$destination_parent"
     /usr/bin/cp -- "$source_path" "$path"
-done < "$scratch/tracked"
+    git add -- "$path"
+done
 
-if git diff --quiet; then
+if git diff --cached --quiet; then
     echo 'No changes to push.'
     exit 0
 fi
 
-git commit -a -m "$message"
+git commit -m "$message"
 "${network_git[@]}" push origin "HEAD:refs/heads/$branch"

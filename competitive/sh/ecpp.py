@@ -450,6 +450,17 @@ def translate_function_map_calls(source: str) -> str:
             receiver = argument_text[comma + 1 :].strip()
             if not function or not receiver:
                 continue
+            if function in {"int", "ll"}:
+                direct_input = re.match(r"input\s*\(", receiver)
+                if direct_input:
+                    receiver_open = direct_input.end() - 1
+                    receiver_close = find_closing_paren(receiver, receiver_open, code_mask(receiver))
+                    count = receiver[receiver_open + 1:receiver_close].strip()
+                    if receiver_close == len(receiver) - 1 and count and len(split_top_level_commas(count)) == 1:
+                        replacement = f"__ecpp_read_vector<{function}>({count})"
+                        source = source[:match.start()] + replacement + source[closing + 1:]
+                        transformed = True
+                        break
             function = {
                 "int": "stoi",
                 "ll": "stoll",
@@ -2082,7 +2093,7 @@ def translate_nonloop_macros(source: str) -> str:
         if name == "finish":
             replacement = f"{{print(({argument}));return;}}"
         elif name == "inp":
-            replacement = f"(cin>>({argument}))"
+            replacement = f"__ecpp_inp(({argument}))"
         else:
             hidden = f"__T{counter}"
             counter += 1
@@ -2365,7 +2376,11 @@ def translate_braced_type_lists(source: str) -> str:
             after = index + 1
             while after < len(source) and source[after] in " \t\r\n":
                 after += 1
-            if (
+            vector_constructor = (
+                after < len(source) and source[after] == "("
+                and re.search(r"(?<![\w.:>])vec\s*$", source[:opening]) is not None
+            )
+            if not vector_constructor and (
                 before < 0
                 or after >= len(source)
                 or source[before] not in "<,{"
@@ -2384,7 +2399,8 @@ def translate_braced_type_lists(source: str) -> str:
             ):
                 continue
             kind = "pair" if len(arguments) == 2 else "tuple"
-            replacement = (opening, index + 1, f"{kind}<{','.join(arguments)}>")
+            types = f"{kind}<{','.join(arguments)}>"
+            replacement = (opening, index + 1, f"<{types}>" if vector_constructor else types)
             break
         if replacement is None:
             return source

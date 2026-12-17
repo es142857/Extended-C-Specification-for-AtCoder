@@ -275,14 +275,177 @@ template<class S>int LIS(const std::vector<S>& values) {
     return static_cast<int>(tails.size());
 }
 template<class T>constexpr T my_min(T a){return a;}template<class T>constexpr T my_min(T a,T b){return std::min(a,b);}template<class T,class Allocator>T my_min( const std::vector<T,Allocator>&values){assert(!values.empty());return*std::min_element(values.begin(),values.end());}template<class T,class...Ts>constexpr auto my_min(T a,Ts...b){using R=common_type_t<T,Ts...>;R r=a;((r=std::min(r,(R)b)),...);return r;}template<class T>constexpr T my_max(T a){return a;}template<class T>constexpr T my_max(T a,T b){return std::max(a,b);}template<class T,class Allocator>T my_max( const std::vector<T,Allocator>&values){assert(!values.empty());return*std::max_element(values.begin(),values.end());}template<class T,class...Ts>constexpr auto my_max(T a,Ts...b){using R=common_type_t<T,Ts...>;R r=a;((r=std::max(r,(R)b)),...);return r;}
-using namespace atcoder;using str=string;using ld=long double;constexpr int inf=1050000000;constexpr ll INF=2000000000000000000LL;template<typename T>using vec=vector<T>;template<typename S,typename T>using uomap=unordered_map<S,T>;template<typename S>using uoset=unordered_set<S>;template<typename S>using invpq=priority_queue<S>;template<typename S>using pq=priority_queue<S,vec<S>,greater<S>>;template<class T>bool __W(T&&x){if constexpr(requires{x.empty();})return!x.empty();else return(bool)x;}template<class T>ll __L(T&&x){if constexpr(is_same_v<decay_t<T>,str>)return stoll(x);else return(ll)forward<T>(x);}template<typename S,typename T>vector<pair<S,T>>operator*( const vector<S>&a, const vector<T>&b){vector<pair<S,T>>res;res.reserve(a.size()*b.size());for( const S&x:a)for( const T&y:b)res.emplace_back(x,y);return res;}template<typename S>vector<S>operator+(vector<S>a,vector<S>b){a.reserve(a.size()+b.size());a.insert(a.end(),b.begin(),b.end());return a;}template<typename S,typename T>vector<pair<S,T>>zip(vector<S>a,vector<T>b){assert(a.size()==b.size());vector<pair<S,T>>res;res.reserve(a.size());for(size_t i=0;i<a.size();i++)res.emplace_back(a[i],b[i]);return res;}using mint=modint998244353; const ll mod=mint::mod();template<typename S,typename T>istream&operator>>(istream&is,pair<S,T>&v){cin>>v.first>>v.second;return is;}template<typename S,typename T,typename U>istream&operator>>(istream&is,tuple<S,T,U>&v){cin>>get<0>(v)>>get<1>(v)>>get<2>(v);return is;}istream&operator>>(istream&is,mint&v){ll x;cin>>x;v=x;return is;}ostream&operator<<(ostream&os,mint v){os<<v.val();return os;}template<typename T>istream&operator>>(istream&is,vec<T>&v){for(T&i:v)is>>i;return is;}struct EcppInput{template<typename T>static T read(){T value;cin>>value;return value;}operator int() const{return read<int>();}operator str() const{return read<str>();}operator bool() const{return read<bool>();}operator ld() const{return read<ld>();}operator char() const{return read<char>();}template<typename T>requires requires(T&v){cin>>v;}operator T() const{return read<T>();}};str operator+(EcppInput a,const str&b){return static_cast<str>(a)+b;}str operator+(EcppInput a,const char*b){return static_cast<str>(a)+b;}EcppInput input(){return{};}
+using namespace atcoder;using str=string;using ld=long double;constexpr int inf=1050000000;constexpr ll INF=2000000000000000000LL;template<typename T>using vec=vector<T>;template<typename S,typename T>using uomap=unordered_map<S,T>;template<typename S>using uoset=unordered_set<S>;template<typename S>using invpq=priority_queue<S>;template<typename S>using pq=priority_queue<S,vec<S>,greater<S>>;template<class T>bool __W(T&&x){if constexpr(requires{x.empty();})return!x.empty();else return(bool)x;}template<class T>ll __L(T&&x){if constexpr(is_same_v<decay_t<T>,str>)return stoll(x);else return(ll)forward<T>(x);}template<typename S,typename T>vector<pair<S,T>>operator*( const vector<S>&a, const vector<T>&b){vector<pair<S,T>>res;res.reserve(a.size()*b.size());for( const S&x:a)for( const T&y:b)res.emplace_back(x,y);return res;}template<typename S>vector<S>operator+(vector<S>a,vector<S>b){a.reserve(a.size()+b.size());a.insert(a.end(),b.begin(),b.end());return a;}template<typename S,typename T>vector<pair<S,T>>zip(vector<S>a,vector<T>b){assert(a.size()==b.size());vector<pair<S,T>>res;res.reserve(a.size());for(size_t i=0;i<a.size();i++)res.emplace_back(a[i],b[i]);return res;}using mint=modint998244353; const ll mod=mint::mod();template<typename S,typename T>istream&operator>>(istream&is,pair<S,T>&v){cin>>v.first>>v.second;return is;}template<typename S,typename T,typename U>istream&operator>>(istream&is,tuple<S,T,U>&v){cin>>get<0>(v)>>get<1>(v)>>get<2>(v);return is;}istream&operator>>(istream&is,mint&v){ll x;cin>>x;v=x;return is;}ostream&operator<<(ostream&os,mint v){os<<v.val();return os;}template<class T>T __ecpp_read_integer();
+template<class T>istream&operator>>(istream& is,vec<T>& values){
+    if constexpr(is_same_v<T,int>||is_same_v<T,ll>){
+        if(&is==&cin){
+            for(T& value:values){
+                if(is.good())value=__ecpp_read_integer<T>();
+                else is>>value;
+                if(!is)break;
+            }
+            return is;
+        }
+    }
+    for(T& value:values)is>>value;
+    return is;
+}
+struct __ecpp_input_buffer final:streambuf{
+    template<class T>bool parse_integer(T& value){
+        auto first=gptr();
+        auto last=egptr();
+        while(first!=last&&(*first==' '||(*first>=9&&*first<=13)))++first;
+        if(first==last)return false;
+        if(*first=='+'){
+            ++first;
+            if(first==last||*first<'0'||*first>'9')return false;
+        }
+        auto result=std::from_chars(first,last,value);
+        if(result.ec!=errc{}||result.ptr==last)return false;
+        gbump(result.ptr-gptr());
+        return true;
+    }
+    char data[65536];
+    int_type underflow() override{
+        ssize_t n;
+        do{n=::read(STDIN_FILENO,data,sizeof(data));}while(n<0&&errno==EINTR);
+        if(n<=0)return traits_type::eof();
+        setg(data,data,data+n);
+        return traits_type::to_int_type(*gptr());
+    }
+};
+struct __ecpp_output_buffer final:streambuf{
+    template<class T>void put_integer(T value){
+        char text[32];
+        auto end=to_chars(text,text+sizeof(text),value).ptr;
+        const auto count=end-text;
+        if(epptr()-pptr()<count&&sync()!=0){cout.setstate(ios::badbit);return;}
+        memcpy(pptr(),text,count);
+        pbump(count);
+    }
+    void put_char(char c){
+        if(sputc(c)==traits_type::eof())cout.setstate(ios::badbit);
+    }
+    char data[65536];
+    __ecpp_output_buffer(){setp(data,data+sizeof(data));}
+    int sync() override{
+        char* cursor=pbase();
+        char* end=pptr();
+        setp(data,data+sizeof(data));
+        while(cursor<end){
+            auto n=::write(STDOUT_FILENO,cursor,end-cursor);
+            if(n<0&&errno==EINTR)continue;
+            if(n<=0)return -1;
+            cursor+=n;
+        }
+        return 0;
+    }
+    int_type overflow(int_type ch=traits_type::eof()) override{
+        if(sync()!=0)return traits_type::eof();
+        if(!traits_type::eq_int_type(ch,traits_type::eof())){
+            *pptr()=traits_type::to_char_type(ch);
+            pbump(1);
+        }
+        return traits_type::not_eof(ch);
+    }
+};
+static __ecpp_input_buffer __ecpp_input;
+static __ecpp_output_buffer __ecpp_output;
+template<class T>T __ecpp_read_integer(){
+    T value{};
+    if(!cin||(cin.flags()&ios::basefield)!=ios::dec||!(cin.flags()&ios::skipws)){
+        cin>>value;
+        return value;
+    }
+    auto* buffer=cin.rdbuf();
+    if(buffer==&__ecpp_input&&__ecpp_input.parse_integer(value))return value;
+    int c=buffer->sgetc();
+    while(c==' '||(c>=9&&c<=13))c=buffer->snextc();
+    bool negative=c=='-';
+    if(negative||c=='+')c=buffer->snextc();
+    using U=make_unsigned_t<T>;
+    U limit=U((numeric_limits<T>::max)())+negative;
+    U magnitude=0;
+    bool digits=false,overflow=false;
+    for(;c>='0'&&c<='9';c=buffer->snextc()){
+        digits=true;
+        U digit=c-'0';
+        if(magnitude>(limit-digit)/10)overflow=true;
+        else if(!overflow)magnitude=magnitude*10+digit;
+    }
+    ios::iostate state=ios::goodbit;
+    if(c==char_traits<char>::eof())state|=ios::eofbit;
+    if(!digits||overflow)state|=ios::failbit;
+    if(state!=ios::goodbit)cin.setstate(state);
+    magnitude=overflow?limit:magnitude;
+    return negative?T(U(0)-magnitude):T(magnitude);
+}
+struct EcppInput{template<typename T>static T read(){if constexpr(is_same_v<T,int>||is_same_v<T,ll>)return __ecpp_read_integer<T>();else{T value{};cin>>value;return value;}}operator int() const{return read<int>();}operator str() const{return read<str>();}operator bool() const{return read<bool>();}operator ld() const{return read<ld>();}operator char() const{return read<char>();}template<typename T>requires requires(T&v){cin>>v;}operator T() const{return read<T>();}};str operator+(EcppInput a,const str&b){return static_cast<str>(a)+b;}str operator+(EcppInput a,const char*b){return static_cast<str>(a)+b;}EcppInput input(){return{};}
+template<class T>decltype(auto)__ecpp_inp(T&& value){
+    if constexpr(is_lvalue_reference_v<T>)return (cin>>value);
+    else{
+        cin>>value;
+        return remove_cvref_t<T>(move(value));
+    }
+}
+template<class T>vec<T> __ecpp_read_vector(int count){
+    if(count<0)throw invalid_argument("input length must be non-negative");
+    vec<T> values(count);
+    cin>>values;
+    return values;
+}
 template<class A,class B>decltype(auto)__ecpp_reassign(A& a,B&& b){
     if constexpr((is_same_v<decay_t<A>,decay_t<B>>||is_same_v<decay_t<B>,EcppInput>)&&is_assignable_v<A&,B&&>){
         a=forward<B>(b);
         return (a);
     }else return decay_t<B>(forward<B>(b));
 }
-vec<str>input(int count){if(count<0)throw invalid_argument("input length must be non-negative");vec<str>values(count);cin>>values;return values;}vec<int>__I(ll start,ll stop,ll step){if(step==0){throw invalid_argument("iota() arg 3 must not be zero");}vec<int>values;ll value=start;if(step>0){while(value<stop){values.push_back((int)value);__int128 next=(__int128)value+step;if(next>(numeric_limits<ll>::max)())break;value=(ll)next;}}else{while(value>stop){values.push_back((int)value);__int128 next=(__int128)value+step;if(next<(numeric_limits<ll>::min)())break;value=(ll)next;}}return values;}vec<int>__I(ll stop){return __I(0,stop,1);}vec<int>__I(ll start,ll stop){return __I(start,stop,1);}template<typename S>vector<S>__S( const vector<S>&values,optional<ll>start_bound,optional<ll>stop_bound,ll step){if(step==0)throw invalid_argument("slice step must not be zero");ll n=(ll)values.size();ll start,stop;if(step>0){start=start_bound.value_or(0);if(start_bound&&start<0)start+=n;start=clamp(start,0LL,n);stop=stop_bound.value_or(n);if(stop_bound&&stop<0)stop+=n;stop=clamp(stop,0LL,n);}else{if(start_bound){start=*start_bound;if(start<0)start+=n;start=clamp(start,-1LL,n-1);}else{start=n-1;}if(stop_bound){stop=*stop_bound;if(stop<0)stop+=n;stop=clamp(stop,-1LL,n-1);}else{stop=-1;}}vector<S>result;ll index=start;while((step>0&&index<stop)||(step<0&&index>stop)){result.push_back(values[(size_t)index]);__int128 next=(__int128)index+step;if(next<(numeric_limits<ll>::min)()||next>(numeric_limits<ll>::max)())break;index=(ll)next;}return result;}template<typename T>ostream&operator<<(ostream&os,vec<T>v){for(T i:v)os<<i<<" ";return os;}void print(){cout<<endl;}template<class T>void print(T a){cout<<a<<endl;}template<class T,class...Ts>void print_(str sep,str end, const T&a, const Ts&...b){cout<<a;(cout<<...<<(cout<<sep,b));cout<<end;}template<class T,class...Ts>void print( const T&a, const Ts&...b){print_(" ","\n",a,b...);}template<class T,class...Ts>void debug_(str sep,str end, const T&a, const Ts&...b){if constexpr(!local)return;cerr<<a;(cerr<<...<<(cerr<<sep,b));cerr<<end;}template<class T,class...Ts>void debug( const T&a, const Ts&...b){debug_(" ","\n",a,b...);}
+vec<str>input(int count){if(count<0)throw invalid_argument("input length must be non-negative");vec<str>values(count);cin>>values;return values;}vec<int>__I(ll start,ll stop,ll step){if(step==0){throw invalid_argument("iota() arg 3 must not be zero");}vec<int>values;ll value=start;if(step>0){while(value<stop){values.push_back((int)value);__int128 next=(__int128)value+step;if(next>(numeric_limits<ll>::max)())break;value=(ll)next;}}else{while(value>stop){values.push_back((int)value);__int128 next=(__int128)value+step;if(next<(numeric_limits<ll>::min)())break;value=(ll)next;}}return values;}vec<int>__I(ll stop){return __I(0,stop,1);}vec<int>__I(ll start,ll stop){return __I(start,stop,1);}template<typename S>vector<S>__S( const vector<S>&values,optional<ll>start_bound,optional<ll>stop_bound,ll step){if(step==0)throw invalid_argument("slice step must not be zero");ll n=(ll)values.size();ll start,stop;if(step>0){start=start_bound.value_or(0);if(start_bound&&start<0)start+=n;start=clamp(start,0LL,n);stop=stop_bound.value_or(n);if(stop_bound&&stop<0)stop+=n;stop=clamp(stop,0LL,n);}else{if(start_bound){start=*start_bound;if(start<0)start+=n;start=clamp(start,-1LL,n-1);}else{start=n-1;}if(stop_bound){stop=*stop_bound;if(stop<0)stop+=n;stop=clamp(stop,-1LL,n-1);}else{stop=-1;}}vector<S>result;ll index=start;while((step>0&&index<stop)||(step<0&&index>stop)){result.push_back(values[(size_t)index]);__int128 next=(__int128)index+step;if(next<(numeric_limits<ll>::min)()||next>(numeric_limits<ll>::max)())break;index=(ll)next;}return result;}template<typename T>ostream&operator<<(ostream&os,vec<T>v){for(T i:v)os<<i<<" ";return os;}template<class T>void __ecpp_print_value(const T& value){
+    if constexpr(is_same_v<T,int>||is_same_v<T,ll>){
+        auto flags=cout.flags();
+        if((flags&ios::basefield)==ios::dec&&!(flags&ios::showpos)&&!cout.width()){
+            char buffer[32];
+            auto end=to_chars(buffer,buffer+sizeof(buffer),value).ptr;
+            cout.write(buffer,end-buffer);
+            return;
+        }
+    }
+    cout<<value;
+}
+template<class T>void __ecpp_print_value(const vec<T>& values){
+    if constexpr(is_same_v<T,int>||is_same_v<T,ll>){
+        const auto flags=cout.flags();
+        if(cout.rdbuf()==&__ecpp_output&&cout&&!cout.tie()&&!cout.width()&&
+           (flags&ios::basefield)==ios::dec&&!(flags&(ios::showpos|ios::unitbuf))){
+            for(T value:values){
+                __ecpp_output.put_integer(value);
+                __ecpp_output.put_char(' ');
+            }
+            return;
+        }
+    }
+    cout<<values;
+}
+void print(){cout.put('\n');}
+template<class T>void print(const T& a){__ecpp_print_value(a);cout.put('\n');}
+template<class T,class...Ts>void print_(str sep,str end,const T& a,const Ts&...b){
+    __ecpp_print_value(a);
+    ((cout<<sep,__ecpp_print_value(b)),...);
+    cout<<end;
+}
+template<class T,class...Ts>void print(const T& a,const Ts&...b){
+    if constexpr((is_same_v<T,int>||is_same_v<T,ll>)&&((is_same_v<Ts,int>||is_same_v<Ts,ll>)&&...)){
+        const auto flags=cout.flags();
+        if(cout.rdbuf()==&__ecpp_output&&cout&&!cout.tie()&&!cout.width()&&
+           (flags&ios::basefield)==ios::dec&&!(flags&(ios::showpos|ios::unitbuf))){
+            __ecpp_output.put_integer(a);
+            ((__ecpp_output.put_char(' '),__ecpp_output.put_integer(b)),...);
+            __ecpp_output.put_char('\n');
+            return;
+        }
+    }
+    print_(" ","\n",a,b...);
+}template<class T,class...Ts>void debug_(str sep,str end, const T&a, const Ts&...b){if constexpr(!local)return;cerr<<a;(cerr<<...<<(cerr<<sep,b));cerr<<end;}template<class T,class...Ts>void debug( const T&a, const Ts&...b){debug_(" ","\n",a,b...);}
 const ld TL=2000;auto time(){return chrono::high_resolution_clock::now();}template<typename T>int len( const T&x){return(int)(x.size());}template<typename S>S sum( const vector<S>&values){return std::accumulate(values.begin(),values.end(),S{});}template<typename S>struct cumsum{vec<S>p;cumsum(const vec<S>&a):p(len(a)+1){rep(i,len(a))p[i+1]=p[i]+a[i];}S sum(int l,int r)const{assert(0<=l&&l<=r&&r<len(p));return p[r]-p[l];}};template<typename S>struct cumsum2{int n,m;vec<vec<S>>p;cumsum2(const vec<vec<S>>&a):n(len(a)),m(n?len(a[0]):0),p(n+1,vec<S>(m+1)){rep(i,n){assert(len(a[i])==m);rep(j,m)p[i+1][j+1]=a[i][j]+p[i][j+1]+p[i+1][j]-p[i][j];}}S sum(int u,int d,int l,int r)const{assert(0<=u&&u<=d&&d<=n&&0<=l&&l<=r&&r<=m);return p[d][r]-p[u][r]-p[d][l]+p[u][l];}};template<typename S>vector<S>sorted(vector<S>a){sort(a.begin(),a.end());return a;}template<typename S,typename F>vector<S>sorted(vector<S>a,F f){sort(a.begin(),a.end(),f);return a;}struct EcppArgCmp{template<typename S>constexpr bool operator()( const pair<S,S>&x, const pair<S,S>&y) const{ const bool x_zero=x.first==S{}&&x.second==S{}; const bool y_zero=y.first==S{}&&y.second==S{};if(x_zero!=y_zero)return x_zero;if(x_zero)return false; const bool x_first_half=x.second>S{}||(x.second==S{}&&x.first>S{}); const bool y_first_half=y.second>S{}||(y.second==S{}&&y.first>S{});if(x_first_half!=y_first_half)return x_first_half;if constexpr(is_integral_v<S>){return(__int128)x.first*y.second>(__int128)x.second*y.first;}else{return x.first*y.second>x.second*y.first;}}};inline constexpr EcppArgCmp argcmp{};template<typename S,auto op>struct segtree_{int n=0,z=1;vec<optional<S>>d;segtree_():segtree_(vec<S>{}){}explicit segtree_(int n_):segtree_(vec<S>(n_)){}explicit segtree_(vec<S>v):n(len(v)){while(z<n)z<<=1;d.resize(2*z);rep(i,n)d[z+i]=move(v[i]);for(int i=(z)-1;i>=0;--i)if(i)pull(i);}optional<S>merge( const optional<S>&a, const optional<S>&b) const{if(!a)return b;if(!b)return a;return op(*a,*b);}void pull(int k){d[k]=merge(d[2*k],d[2*k+1]);}void set(int p,S x){assert(0<=p&&p<n);p+=z;d[p]=move(x);while(p>>=1)pull(p);}S get(int p) const{assert(0<=p&&p<n);return*d[z+p];}S prod(int l,int r) const{assert(0<=l&&l<=r&&r<=n);optional<S>a,b;for(l+=z,r+=z;l<r;l>>=1,r>>=1){if(l&1)a=merge(a,d[l++]);if(r&1)b=merge(d[--r],b);}auto x=merge(a,b);return x?*x:S{};}S all_prod() const{return d[1]?*d[1]:S{};}template<typename G>int max_right_(int k,int l,int r,int ql,G&g,optional<S>&a) const{if(r<=ql||l>=n)return-1;if(ql<=l){auto x=merge(a,d[k]);if(!x||g(*x)){a=move(x);return-1;}if(r-l==1)return l;}int m=(l+r)/2;int x=max_right_(2*k,l,m,ql,g,a);if(x!=-1)return x;return max_right_(2*k+1,m,r,ql,g,a);}template<typename G>int max_right(int l,G g) const{assert(0<=l&&l<=n);optional<S>a;int r=max_right_(1,0,z,l,g,a);return r==-1?n:r;}template<auto g>int max_right(int l) const{return max_right(l,g);}template<typename G>int min_left_(int k,int l,int r,int qr,G&g,optional<S>&a) const{if(qr<=l||l>=n)return-1;if(r<=qr){auto x=merge(d[k],a);if(!x||g(*x)){a=move(x);return-1;}if(r-l==1)return l+1;}int m=(l+r)/2;int x=min_left_(2*k+1,m,r,qr,g,a);if(x!=-1)return x;return min_left_(2*k,l,m,qr,g,a);}template<typename G>int min_left(int r,G g) const{assert(0<=r&&r<=n);optional<S>a;int l=min_left_(1,0,z,r,g,a);return l==-1?0:l;}template<auto g>int min_left(int r) const{return min_left(r,g);}};template<typename S,auto op,typename F,auto mapping,auto composition>struct lazysegtree_{int n=0,z=1;vec<optional<S>>d;vec<optional<F>>lz;lazysegtree_():lazysegtree_(vec<S>{}){}explicit lazysegtree_(int n_):lazysegtree_(vec<S>(n_)){}explicit lazysegtree_(vec<S>v):n(len(v)){while(z<n)z<<=1;d.resize(2*z);lz.resize(z);rep(i,n)d[z+i]=move(v[i]);for(int i=(z)-1;i>=0;--i)if(i)pull(i);}optional<S>merge( const optional<S>&a, const optional<S>&b) const{if(!a)return b;if(!b)return a;return op(*a,*b);}void pull(int k){d[k]=merge(d[2*k],d[2*k+1]);}void all_apply(int k, const F&f){if(d[k])d[k]=mapping(f,*d[k]);if(k<z)lz[k]=lz[k]?optional<F>(composition(f,*lz[k])):optional<F>(f);}void push(int k){if(!lz[k])return;all_apply(2*k,*lz[k]);all_apply(2*k+1,*lz[k]);lz[k].reset();}void set_(int k,int l,int r,int p,S x){if(r-l==1){d[k]=move(x);return;}push(k);int m=(l+r)/2;if(p<m)set_(2*k,l,m,p,move(x));else set_(2*k+1,m,r,p,move(x));pull(k);}void set(int p,S x){assert(0<=p&&p<n);set_(1,0,z,p,move(x));}S get_(int k,int l,int r,int p){if(r-l==1)return*d[k];push(k);int m=(l+r)/2;return p<m?get_(2*k,l,m,p):get_(2*k+1,m,r,p);}S get(int p){assert(0<=p&&p<n);return get_(1,0,z,p);}optional<S>prod_(int k,int l,int r,int ql,int qr){if(r<=ql||qr<=l||l>=n)return nullopt;if(ql<=l&&r<=qr)return d[k];push(k);int m=(l+r)/2;return merge(prod_(2*k,l,m,ql,qr),prod_(2*k+1,m,r,ql,qr));}S prod(int l,int r){assert(0<=l&&l<=r&&r<=n);auto x=prod_(1,0,z,l,r);return x?*x:S{};}S all_prod() const{return d[1]?*d[1]:S{};}void apply_(int k,int l,int r,int ql,int qr, const F&f){if(r<=ql||qr<=l||l>=n)return;if(ql<=l&&r<=qr){all_apply(k,f);return;}push(k);int m=(l+r)/2;apply_(2*k,l,m,ql,qr,f);apply_(2*k+1,m,r,ql,qr,f);pull(k);}void apply(int p,F f){assert(0<=p&&p<n);apply_(1,0,z,p,p+1,f);}void apply(int l,int r,F f){assert(0<=l&&l<=r&&r<=n);apply_(1,0,z,l,r,f);}template<typename G>int max_right_(int k,int l,int r,int ql,G&g,optional<S>&a){if(r<=ql||l>=n)return-1;if(ql<=l){auto x=merge(a,d[k]);if(!x||g(*x)){a=move(x);return-1;}if(r-l==1)return l;}push(k);int m=(l+r)/2;int x=max_right_(2*k,l,m,ql,g,a);if(x!=-1)return x;return max_right_(2*k+1,m,r,ql,g,a);}template<typename G>int max_right(int l,G g){assert(0<=l&&l<=n);optional<S>a;int r=max_right_(1,0,z,l,g,a);return r==-1?n:r;}template<auto g>int max_right(int l){return max_right(l,g);}template<typename G>int min_left_(int k,int l,int r,int qr,G&g,optional<S>&a){if(qr<=l||l>=n)return-1;if(r<=qr){auto x=merge(d[k],a);if(!x||g(*x)){a=move(x);return-1;}if(r-l==1)return l+1;}push(k);int m=(l+r)/2;int x=min_left_(2*k+1,m,r,qr,g,a);if(x!=-1)return x;return min_left_(2*k,l,m,qr,g,a);}template<typename G>int min_left(int r,G g){assert(0<=r&&r<=n);optional<S>a;int l=min_left_(1,0,z,r,g,a);return l==-1?0:l;}template<auto g>int min_left(int r){return min_left(r,g);}};
 void Yes(bool f){print(f?"Yes":"No");}void No(bool f){print(f?"No":"Yes");}template<typename S>S lcm(S a,S b){return(a/gcd(a,b))*b;}template<typename T>vec<T>dedupe(vec<T>x){sort(all(x));x.erase(unique(all(x)),x.end());return x;}template<typename T>vec<int>cpr(vec<T>x){auto lis=dedupe(x);map<T,int>mp;rep(i,len(lis))mp[lis[i]]=i;int n=len(x);vec<int>res(n);rep(i,n)res[i]=mp[x[i]];return res;}ll modpow(ll a,ll x,ll p){if(x==0)return 1;a%=p;if(x==1)return a;ll res=modpow(a,x/2,p);res=(res*res)%p;if(x&1)res=(res*a)%p;return res;}template<typename T>bool chmax(T&a, const T&b){if(a<b){a=b;return true;}return false;}template<typename T>bool chmin(T&a, const T&b){if(a>b){a=b;return true;}return false;}struct SPF{int MX;vec<int>spf;SPF(int n):MX(n){spf.resize(n+1);rep(i,n+1)spf[i]=i;for(int i=(2),__l1_end=(n+1);i<__l1_end;++i)if(spf[i]==i){for(int j=(2*i),__l1_end=(n+1),__l1_step=(i);j<__l1_end;j+=__l1_step)if(spf[j]==j)spf[j]=i;}} const bool isprime(int i){return(i>1)&&(spf[i]==i);} const int operator[](int i){return spf[i];} const vec<pair<ll,int>>factorize(ll x){vec<pair<ll,int>>res;if(x<=MX){while(x>1){int p=spf[x],cnt=0;while(x%p==0){x/=p;cnt++;}res.push_back({p,cnt});}return res;}if(x<=MX*MX){for(int i=(2),__l1_end=(MX+1);i<__l1_end;++i)if(isprime(i)){int cnt=0;while(x%i==0){x/=i;cnt++;}if(cnt)res.push_back({i,cnt});}if(x>1)res.push_back({x,1});return res;}for(int i=(2),__l1_end=(x+1);i<__l1_end;++i){if(1ll*i*i>x)break;int cnt=0;while(x%i==0){x/=i;cnt++;}if(cnt)res.push_back({i,cnt});}if(x>1)res.push_back({x,1});return res;}};struct Fac {
     vec<mint> d;
@@ -445,7 +608,7 @@ template<typename S>int vec<S>.bisect_left(const S&x) const{return lower_bound(a
 int vec<S>.bisect_right(const S&x) const{return upper_bound(all(self),x)-self.begin();}
 int str.index(char x){rep(i,len(self))if(self[i]==x)return i;kill;}template<typename S,typename F>requires invocable<F&,S>
 auto vec<S>.map(F f){if constexpr(is_invocable_v<F&,S>){using T=decay_t<invoke_result_t<F&,S>>;vec<T>res;for(S i:self)res.push_back(f(i));return res;}else if constexpr(requires(S value){f(stoi(value));}){using T=decay_t<decltype(f(stoi(declval<S>())))>;vec<T>res;for(S i:self)res.push_back(f(stoi(i)));return res;}else{static_assert(is_invocable_v<F&,S>,"map function accepts neither the element nor stoi(element)");}}template<typename S,typename F>requires is_invocable_r_v<bool,F&,S>
-vec<S> vec<S>.filter(F f) const{vec<S>res;res.reserve(self.size());for(S i:self)if(f(i))res.push_back(i);return res;}void solve();int main(){ios::sync_with_stdio(false);cin.tie(nullptr);cout<<fixed<<setprecision(15);
+vec<S> vec<S>.filter(F f) const{vec<S>res;res.reserve(self.size());for(S i:self)if(f(i))res.push_back(i);return res;}void solve();int main(){ios::sync_with_stdio(false);cin.tie(nullptr);cin.rdbuf(&__ecpp_input);static auto* previous=cout.rdbuf(&__ecpp_output);atexit([]{cout.flush();cout.rdbuf(previous);});cout<<fixed<<setprecision(15);
 #ifdef LOCAL
 auto set_deadline=[](double seconds) {
     itimerval timer{};
@@ -463,17 +626,22 @@ solve();
 #endif
 return 0;}
 
+template<class S,bool Minimum,class F>S __ecpp_bisect_between(S lo,S hi,F& predicate){
+    constexpr int iterations=is_floating_point_v<S>?100:numeric_limits<S>::digits+1;
+    for(int i=0;i<iterations;++i){
+        S mid=std::midpoint(lo,hi);
+        if(!(lo<mid&&mid<hi))break;
+        if(bool(predicate(mid))==Minimum)hi=mid;
+        else lo=mid;
+    }
+    return Minimum?hi:lo;
+}
 template<class S,bool Minimum,class F>S __ecpp_bisect(F& predicate){
     if constexpr(is_floating_point_v<S>){
         S lo=-S(1e18L),hi=S(1e18L);
         if(!predicate(Minimum?hi:lo))throw out_of_range("binary search has no satisfying value");
         if(predicate(Minimum?lo:hi))return Minimum?lo:hi;
-        for(int i=0;i<100;++i){
-            S mid=std::midpoint(lo,hi);
-            if(bool(predicate(mid))==Minimum)hi=mid;
-            else lo=mid;
-        }
-        return Minimum?hi:lo;
+        return __ecpp_bisect_between<S,Minimum>(lo,hi,predicate);
     }else{
         using I=conditional_t<is_same_v<S,bool>,int,S>;
         I lo=(numeric_limits<S>::lowest)(),hi=(numeric_limits<S>::max)();
@@ -493,3 +661,5 @@ template<class S,bool Minimum,class F>S __ecpp_bisect(F& predicate){
 }
 template<class S,class F>S bimin(F&& predicate){return __ecpp_bisect<S,true>(predicate);}
 template<class S,class F>S bimax(F&& predicate){return __ecpp_bisect<S,false>(predicate);}
+template<class S,class F>S bimin(S lo,S hi,F&& predicate){return __ecpp_bisect_between<S,true>(lo,hi,predicate);}
+template<class S,class F>S bimax(S lo,S hi,F&& predicate){return __ecpp_bisect_between<S,false>(lo,hi,predicate);}

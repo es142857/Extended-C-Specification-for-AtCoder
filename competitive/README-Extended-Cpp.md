@@ -1,41 +1,63 @@
 # Extended C++
 
-`main.ecpp` is the only file normally edited. Running `bo` performs:
+`main.ecpp` is the only file normally edited. Running `b` performs:
 
-1. Windows clipboard text -> `copier.txt` -> `in.txt` and `expected_out.txt`
+1. If `copier.txt` is empty, read text from the Windows clipboard. Wait 0.1 seconds, then convert `copier.txt` to `in.txt` and `expected_out.txt`.
 2. `preamble.ecpp` + `main.ecpp` -> `main.cpp`
 3. `main.cpp` -> `a.out`
 4. `a.out < in.txt` -> `out.txt`
 5. `judge.py` -> the original `[AC]` / `[WA]` result UI
-6. on a full `[AC]`, `cp` -> generate and copy temporary submission C++
+6. on a full `[AC]`, `c` -> generate and copy temporary submission C++
 
 ## Commands
 
-- `bo`: translate, build, run, and judge; after `[AC]`, copy a submission that
+- `b`: translate, build, run, and judge; after `[AC]`, copy a submission that
   uses `#include<atcoder/all>`
-- `push ["message"]` synchronizes tracked project files between the WSL
-  workspace and the Git checkout, commits changes, and pushes to GitHub.
-  Independent edits to the same file are merged. If edits conflict, it names
-  the files and preserves both copies. It skips test I/O, clipboard contents,
-  Python caches, and untracked files.
-- Local runs with `bo` enforce a 2-second wall-clock limit per test case by
-  default. A positive number in seconds, as in `bo 3.0`, sets a custom limit.
+- `push ["message"]` clones GitHub's `main` branch into a temporary directory
+  and copies `README-Extended-Cpp.md`, `.bashrc`, `judge.py`, `preamble.ecpp`, and all
+  `sh/*.sh` and `sh/*.py` files from the WSL workspace. It stages those files
+  and removes the temporary checkout after success or failure. Git uses the
+  WSL user configuration for commit identity.
+- Local runs with `b` enforce a 2-second wall-clock limit per test case by
+  default. A positive number in seconds, as in `b 3.0`, sets a custom limit.
 - Submission code includes a wall-clock timer only if `-t` (2 seconds) or an
-  explicit number of seconds was given to `bo` or `cp`. Both commands accept
-  `-a` alongside the limit. `cp` generates and copies the submission directly.
-- `bo -a`: run the same local test and, after `[AC]`, copy a self-contained
+  explicit number of seconds was given to `b` or `c`. Both commands accept
+  `-a` alongside the limit. `c` generates and copies the submission directly.
+- `b -a`: run the same local test and, after `[AC]`, copy a self-contained
   submission with the minified ACL embedded
-- `init`: clear contest working files, then clear the terminal without a
+- `b translate`: generate the local `main.cpp` only. `b build` also
+  compiles it, and `b term` runs the compiled program using terminal input.
+- `a`: clear contest working files, then clear the terminal without a
   completion message
-- `cp`: generate and copy the `<atcoder/all>` submission, then immediately
+- `c`: generate and copy the `<atcoder/all>` submission, then immediately
   delete `main_temporary.cpp`
-- `cp -a`: generate and copy the self-contained embedded-ACL submission
+- `c -a`: generate and copy the self-contained embedded-ACL submission
+
+| Previous ECPP command | Current command |
+| --- | --- |
+| `init` | `a` |
+| `bo` | `b` |
+| `cp` | `c` |
+
+Open a new WSL terminal or run `source ~/competitive/.bashrc` in an existing
+Bash session to load the new names. Use the shell's standard `cp` to copy files.
+The workflow script filenames listed under `push` are still used internally.
 
 Common container aliases include `vec<T>` for `vector<T>`. ECPP uses hash
 containers by default: `map<K,V>` and `set<T>` become `unordered_map<K,V>`
 and `unordered_set<T>`. Use `stmap<K,V>` and `stset<T>` for the ordered STL
 containers. The older `uomap` and `uoset` names remain available. This type
 rewrite does not affect the functional `map(function, values)` form.
+
+Use `del(a)` to release storage held by a container. For a variable of type
+`S`, it calls `S().swap(a)`, leaving `a` in its default state and available
+for reuse. The argument is evaluated once. This also works with ECPP's
+bool matrix.
+
+```cpp
+a = vec(1000000, 0)
+del(a)
+```
 
 Inside template type arguments, `{T, U}` abbreviates `pair<T,U>`, while three
 or more types abbreviate `tuple<...>`. Nested type expressions are supported:
@@ -45,20 +67,24 @@ a = vec<{int,ll,str}>(n) // vec<tuple<int,ll,str>>
 b = vec<{int,ll}>(n)     // vec<pair<int,ll>>
 ```
 
-`bo` always removes `a.out` when it finishes, including failed builds and
-runtime errors. `init` clears `copier.txt`, `in.txt`, `expected_out.txt`,
+`b` always removes `a.out` when it finishes, including failed builds and
+runtime errors. `a` clears `copier.txt`, `in.txt`, `expected_out.txt`,
 `out.txt`, `main.ecpp`, `main.cpp`, `main_temporary.cpp`, and `generator.py`.
 
-At the start of `bo`, text in the Windows clipboard is copied to `copier.txt`
+At the start of `b`, text in the Windows clipboard is copied to `copier.txt`
 only when `copier.txt` is empty. Existing file contents always take priority;
 if both are empty or the clipboard has no text, the file stays empty.
+
+In `copier.txt`, put the combined input first, followed by each case's expected
+output, using a line containing only `-` between blocks. The local runner and
+`judge.py` use the same separator in `out.txt` and `expected_out.txt`.
 
 `main.cpp` omits the source comments and retains `#line` mappings for local
 compiler diagnostics. Temporary `main_temporary.cpp` starts with one comment
 linking to the Extended C++ specification, followed directly by a commented
 copy of the original `main.ecpp`, but contains no `#line` directives. It is written
-only by `cp`, either explicitly or after every local testcase receives `[AC]`,
-and is deleted as soon as `cp` finishes, including when `cp` fails.
+only by `c`, either explicitly or after every local testcase receives `[AC]`,
+and is deleted as soon as `c` finishes, including when `c` fails.
 No generated-source banners or section-marker comments are added. The internal
 extension implementations, member dispatchers, and adjacent ordinary C++ are
 joined into compact lines. Preprocessor directives, source comments, and local
@@ -76,7 +102,7 @@ newline.
 `preamble.ecpp` stores a complete expanded and minified `atcoder/all`
 dependency tree in a raw block. Local `main.cpp` always uses this block, so
 local compilation does not require an ACL installation or an `ac-library`
-directory. Normal submission generation (`bo`/`cp`) replaces the raw block
+directory. Normal submission generation (`b`/`c`) replaces the raw block
 with `#include<atcoder/all>`. The `-a` variants instead emit the raw block and
 produce a self-contained submission for judges without ACL. The embedded
 copy has no ACL include guards, comments, duplicate dependencies, or redundant
@@ -114,6 +140,11 @@ numbers.
 The bare ECPP statement `exit` is highlighted with the same return-control
 scope as `return` and transpiles to `return`. Function-call forms such as
 `exit(0)` are not part of this shorthand.
+
+`elif(condition)` uses the same keyword scope as `else` and expands to
+`else if(condition)`. In a WSL workspace, the installed VS Code extension
+uses the WSL copy of `vscode/extended-cpp.injection.json`. Reload the editor
+window after changing the grammar.
 
 The Extended C++ VS Code injection grammar is stored in
 `vscode/extended-cpp.injection.json`. In addition to `let`, it recognizes
@@ -216,9 +247,19 @@ priority_queue<pair<ll,int>,vector<pair<ll,int>,greater<>>> q
 
 ## Casts and input
 
+ECPP keeps C++ streams unsynchronized with C standard I/O. Integer reads
+through `int(input())` and `ll(input())` parse directly from the buffer shared
+with `cin` when the full token is available. Reads that cross a buffer boundary
+use the stream-based parser. With default decimal formatting, `print(a, b, ...)`
+for `int` and `ll` values writes directly to the buffer shared with `cout`.
+Mixed-type output and custom formatting use the stream path. Use
+`cout.flush()` when output must be visible before the next input.
+
 Ordinary double-quoted literals are automatically `str` values. For example,
 `"abc"` is translated as `(str("abc"))`; an explicit `str("abc")` remains
 valid without an extra conversion.
+An expression such as `s=input()+"##"` reads one token as a string and
+appends the suffix.
 
 The casts `int(x)`, `str(x)`, `bool(x)`, and `ld(x)` are translated to the
 corresponding C++ form `(type)(x)`. `ll(x)` additionally accepts `str`: it
@@ -238,11 +279,23 @@ As with Python, an implicitly typed assignment defaults a bare `input()` to
 `str`, so `s = input()` is equivalent to `s = str(input())`.
 
 `input(count)` immediately reads and returns `count` whitespace-delimited
-values as a `vec<str>`:
+values as a `vec<str>`. To read into an existing variable or a pre-sized
+vector, use `inp(a)`, which reads through `cin >> a`:
 
 ```cpp
 values = input(3)
-numbers = map(stf(stoi), values)
+numbers = map(int, values)
+b = vec<int>(3)
+inp(b)
+```
+
+Passing a temporary to `inp` reads into it and returns the populated value.
+This works for types with a stream extraction operator. For example,
+`vec{int,int}(n)` constructs a `vec<pair<int,int>>` with `n` elements:
+
+```cpp
+t = inp(vec{int,int}(n))
+x = inp(int{})
 ```
 
 When a `map` argument is a single identifier such as a function or callable
@@ -257,12 +310,14 @@ doubled = map(twice, iota(5))
 This also lets overloaded function names such as `stoi` be written directly
 when they accept the vector's element type.
 
-As conversion shorthands, `int` and `ll` in the function position are
-translated to `stoi` and `stoll` respectively:
+In the function position of `map`, `int` and `ll` use `stoi` and `stoll`.
+`map(mint, input(n))` converts the input tokens to a `vec<mint>`. Use
+`mint(input())` to read a single modular integer.
 
 ```cpp
 numbers = map(int, input(n))       // map(stoi, input(n))
 large = map(ll, input(n))          // map(stoll, input(n))
+modular = map(mint, input(n))
 ```
 
 Inside a `map` expression, the reserved name `th` means the current element.
@@ -331,13 +386,28 @@ g = [](x) { count++; count + x }
 // [&](auto x) { count++; return count + x; }
 ```
 
-Only the last statement is considered. A final mutation, assignment,
+At the top level of the lambda body, only the last statement is considered.
+A final mutation, assignment,
 declaration, control statement, or explicit `return` remains a statement;
 the transpiler only supplies its missing semicolon. Nonempty captures such as
 `[=]` and `[value]` are preserved.
 Generated `#line` directives between the final expression and the closing
 brace are ignored when locating that expression, so multiline lambdas still
 emit `return expression;` before the diagnostic mapping for the next line.
+
+A value at the end of a braced `if` or `else` branch can also return early.
+For an unbraced branch, write the expression without a semicolon to return
+its value. An explicit semicolon discards the value, and mutations such as
+`++` remain statements. A standalone `chmax(x, y)` updates `x` without
+returning from the lambda, including at the end of a branch or of the whole
+body. Use `return chmax(x, y)` to return the update result explicitly.
+
+```cpp
+cmp = [](a,b){
+    if(a.f!=b.f)a.f<b.f
+    a.s>b.s
+}
+```
 
 A lambda assigned to a variable may call itself by that variable name. The
 transpiler supplies the fixed-point argument internally, so both recursive and
@@ -400,7 +470,18 @@ large = values.filter(th >= 4)
 // {4, 5, 6}
 ```
 
-## Index lookup
+## Indexing and lookup
+
+For a `vec` or `str`, negative indices count from the end. `a[-1]` refers
+to the last element and `a[-len(a)]` to the first. The same indices work
+for assignments and nested subscripts. An index outside the valid range
+throws `std::out_of_range`.
+
+```cpp
+a = vec{10, 20, 30}
+a[-2] = 99
+print(a[-1], a[-2])  // 30 99
+```
 
 `text.index(character)` and `values.index(value)` return the zero-based index
 of the first matching element:
@@ -430,7 +511,7 @@ values[-4:-1] // {2, 3, 4}
 ```
 
 Out-of-range bounds are clipped in the same way as Python. A zero step throws
-`invalid_argument`. Ordinary indexing such as `values[i]` is unchanged.
+`std::invalid_argument`.
 
 ## Sorting vectors
 
@@ -462,9 +543,10 @@ The former container shorthand `sort(values)` and `sort(values, comparator)`
 is not supported. Native iterator forms such as `sort(a.begin(), a.end())` and
 explicit `sort(all(a))` calls continue to work.
 
-Likewise, `reverse(values)` reverses a complete range in place. It is
-equivalent to `reverse(all(values))`; the ordinary two-iterator form remains
-unchanged.
+`reverse(values)` expands to `reverse(all(values))`, reversing the range in
+place and evaluating the range expression once. The two-iterator form is
+also available. `map(reverse, rows)` returns a new vector with each row
+reversed. To replace the original rows, write `rows = map(reverse, rows)`.
 
 Two-argument `lower_bound` and `upper_bound` calls also accept a vector
 directly:
@@ -491,7 +573,7 @@ its coordinate type is inferred when it is passed directly to `sort`:
 
 ```cpp
 points = vec{pair{0, -1}, pair{-1, 0}, pair{1, 0}, pair{0, 1}}
-sort(points, argcmp)
+points.sort(argcmp)
 // {(1, 0), (0, 1), (-1, 0), (0, -1)}
 ```
 
@@ -550,37 +632,56 @@ same queries plus point and range `apply`. Pending actions are stored as
 optional values, so `F` does not need a distinguished identity value.
 `composition(f, g)` follows ACL order: apply `g` first, then `f`.
 
+## Fenwick trees
+
+`fen<T>` expands to `atcoder::fenwick_tree<T>`. Use `add(i, delta)` for
+a point update and `sum(l, r)` for the half-open interval `[l, r)`.
+
+```cpp
+f = fen<ll>(5)
+f.add(2, 7)
+print(f.sum(0, 3))  // 7
+```
+
 ## Graph algorithms
 
 The graph helpers accept adjacency lists directly:
 
 ```cpp
-BFS graph(unweighted);
-vector<int> d1 = graph.dist(0);
-
-Dijkstra graph2(weighted);
-auto d2 = graph2.dist(0);
-
-auto weight = MST(weighted);
+vector<int> d1 = bfs(unweighted);
+auto d2 = dij(weighted, source);
+auto weight = MST(weighted_for_mst);
 LCA ancestor(tree, 0);
 int p = ancestor.lca(a, b);
+auto path_length = ancestor.dis(a, b);
 
-Graph<ll> graph3(n);
-graph3.add(u, v, weight, bidirectional);
-auto d3 = graph3.dij(source);
 ```
 
-`BFS` uses `vector<vector<int>>` and returns `-1` for unreachable vertices.
-The weighted adjacency type for `Dijkstra` and `MST` is
-`vector<vector<pair<S, int>>>`, where each pair is `(weight, destination)`.
-Unreachable Dijkstra distances and a disconnected MST result are
-`numeric_limits<S>::max()`. `LCA` expects an unweighted tree and preprocesses
-binary-lifting ancestors from the optional root `r`.
+`bfs(G, s=0)` takes `vec<vec<int>>` and returns distances with `-1` for
+unreachable vertices. `dij(G, s=0)` takes `vec<vec<{int,S}>>` with edges
+`{destination, weight}` and nonnegative weights. It returns a `vec<S>` of
+distances, with `numeric_limits<S>::max()` for unreachable vertices.
+`MST(G)` takes `vec<vec<{S,int}>>` with edges `{weight, destination}` and
+returns `numeric_limits<S>::max()` if the graph is disconnected.
 
-`Graph<S>` is the mutable weighted-graph form. `add(u, v, w, bi)` adds the
-edge and adds its reverse when `bi` is true (the default). `dij(s)` returns
-Dijkstra distances, while `mst()` returns the minimum-spanning-tree weight or
-`numeric_limits<S>::max()` when the graph is disconnected.
+`LCA(tree, root=0)` accepts an unweighted tree or a weighted tree with the
+same edge format as `dij`. `lca(u,v)` returns the common ancestor
+relative to the chosen root. `dis(u,v)` returns the number of edges on an
+unweighted path or the sum of weights on a weighted path. Narrow integral
+weights are accumulated in `ll`. Both queries take O(log n).
+
+`[u,v,length] = diam(tree)` gives the endpoints and length of a diameter
+in O(n). An unweighted tree returns `tuple<int,int,int>`, with the length
+measured in edges. A weighted tree uses the same edge format as `LCA` and
+returns `tuple<int,int,S>`, with the length measured by the sum of weights.
+Negative weights are supported. For trees with at least two vertices, the
+endpoints are distinct. A single vertex gives `(0,0,0)` and an empty tree
+gives `(-1,-1,0)`.
+
+`eutour(tree, root=0)` accepts an unweighted tree and returns a
+`vector<pair<int,int>>` indexed by vertex. Each pair is `{in,out}` in
+0-based DFS entry order. The subtree, including the vertex itself, occupies
+the half-open interval `[in,out)` and contains `out-in` vertices.
 
 Graph types whose native API exposes `add_edge(...)` use the shorter
 `add(...)` spelling in ECPP. This includes ACL flow, min-cost-flow, and SCC
@@ -706,6 +807,32 @@ pairs = zip(numbers, names)
 
 Different element types are supported. A length mismatch fails an assertion.
 
+## Remainder and exponentiation
+
+For built-in numeric types, `a % b` follows Python's sign rule: a nonzero
+remainder has the sign of `b`. A zero divisor raises `std::domain_error`.
+
+`a ** b` is right-associative and has Python's precedence relative to unary
+signs. Two integer operands produce an integer result in their common type and
+a negative exponent raises `std::invalid_argument`. If either operand is
+floating point, the operation uses `std::pow`.
+
+```cpp
+print(-5 % 3, 5 % -3)  // 1 -1
+print(2**3**2, -2**2)  // 512 -4
+print(2.0**-3)         // 0.125
+```
+
+## Chained comparisons
+
+Write `lo <= x < hi` or `a > b >= c > d` to compare adjacent operands.
+The operators `<`, `<=`, `>`, `>=`, `==`, and `!=` can be mixed.
+Operands are evaluated once from left to right, and the chain stops at
+the first false comparison.
+
+`popcnt(x)` expands to `__builtin_popcount(x)`, which counts the set bits
+after converting `x` to `unsigned int`.
+
 ## Cartesian products
 
 Multiplying two vectors returns their Cartesian product as a
@@ -720,6 +847,12 @@ product = left * right
 
 Either input may have a different element type. If either vector is empty,
 the result is empty.
+
+`vec<S> ** k` repeats the Cartesian product `k` times and returns a
+`vec<vec<S>>` in input order, with repetition allowed. For example,
+`vec{1,2} ** 2` returns `{{1,1},{1,2},{2,1},{2,2}}`. A zero exponent
+returns one empty row. An empty input with a positive exponent returns no
+rows. A negative exponent raises `std::invalid_argument`.
 
 For a `pair`, `.f` and `.s` are aliases of `.first` and `.second`. They may be
 read from or assigned to:
@@ -755,27 +888,13 @@ This keeps `a[i][j]`, `len(a)`, `len(a[i])`, row iteration, deep copies, and
 nested loops. Each element occupies one byte. Write an explicit
 `vec<vec<bool>>` when packed-bit storage is more important than access speed.
 
-## Vector comprehensions and `iota`
+## Vector mapping and `iota`
 
-A two-argument `vector<T>` declaration maps a source range into a new vector
-when its second argument is callable for an element of the source:
-
-```cpp
-vector<int> squares(iota(5), [](ll x) { return x * x; })
-// {0, 1, 4, 9, 16}
-```
-
-The element type may be omitted. In that form it is inferred from the mapping
-function's return type:
+Use `map` to transform each element of a vector:
 
 ```cpp
-vector squares(iota(5), [](ll x) { return x * x; })
-// vector<ll>{0, 1, 4, 9, 16}
+squares = map(th*th, iota(5))  // {0, 1, 4, 9, 16}
 ```
-
-The mapping result is converted to `T`. Normal two-argument constructors such
-as `vector<int> values(count, initial_value)` and iterator-pair constructors
-keep their standard C++ behavior.
 
 `iota` has the same argument forms and half-open interval behavior as Python's
 `range`:
@@ -791,6 +910,29 @@ The step defaults to `1`; positive and negative steps are supported. A zero
 step throws `invalid_argument`, corresponding to Python `range`'s zero-step
 error. Every overload returns `vector<int>`.
 
+## Sequence queries
+
+`LIS(a)` returns the length of the longest strictly increasing subsequence.
+It uses only `operator<` to compare elements, returns zero for an empty
+vector, and runs in O(n log n).
+
+`wavelet(a)` constructs a Wavelet Matrix over a vector of ordered values.
+Queries use 0-based half-open intervals `[l,r)`.
+
+```cpp
+w = wavelet(vec{5,1,3,3,8})
+print(w.kth(1,4,1), w.less(1,4,3)) // 3 3
+```
+
+`kth(l,r,k)` returns the element at 0-based rank `k` in ascending order,
+counting duplicates. `less(l,r,x)` counts values **less than or equal to**
+`x` and returns zero for an empty interval.
+
+`wavelet<18>(a)` selects a depth of 18. The default chooses the minimum
+depth after coordinate compression. An explicit depth that cannot hold all
+distinct compressed ranks throws `std::invalid_argument`. Negative values
+and duplicates are supported.
+
 ## Inferred variables
 
 A short aggregate declaration uses comma-separated fields inside braces:
@@ -803,7 +945,9 @@ person = Person{"Alice", 20, 1}
 ```
 
 Template field types may contain their own commas, such as
-`pair<int, int> position`.
+`pair<int, int> position`. A field written without a type inherits the
+previous field's type. For example, `using E={int u,v,a,ll b}` gives
+`u`, `v`, and `a` type `int` and `b` type `ll`.
 
 The walrus operator `name := expression` assigns the expression to `name` and
 leaves `name` as the value of that parenthesized expression. A new name is
@@ -937,20 +1081,21 @@ are not rewritten.
 
 ## Repeat loops
 
-`rep(count)` is shorthand for a repeat loop whose index is unused. Each use
-receives a different hidden variable, so nested loops never shadow each other:
+`rep(i, stop)`, `rep(i, start, stop)`, and `rep(i, start, stop, step)`
+visit the same integer indices as `iota` with the same arguments. The end
+is exclusive, a negative step iterates backwards, and a zero step is an error.
+Use `rep(count)` when the index is unused. Each shorthand loop has its own
+hidden index, including when nested.
 
 ```cpp
+rep(i, 5, 0, -2) print(i)  // 5, 3, 1
 rep(2) rep(3) print("six times")
-// -> rep(__ecpp_rep1, 2) rep(__ecpp_rep2, 3) ...
 ```
 
-The normal two-argument form `rep(index, count)` is unchanged when the index
-is needed.
-
-The `count` expression of both forms is evaluated exactly once, before the
-first iteration. This remains true when the expression calls a function or
-reads a container size.
+Each argument is evaluated exactly once before the first iteration. `rep`
+generates a C++ `for` loop without allocating a vector. Calling `iota`
+directly still returns a `vec<int>`. `subset(i, mask)` still enumerates
+submasks, including zero.
 
 ## Automatic semicolons
 
@@ -995,6 +1140,12 @@ implicit declarations are inferred:
 res = st = vec(n + 1, 0); cur = n
 ```
 
+Assignments can also share a line inside a block, as in
+`rep(2){x=3;y=4;print(x+y)}`. A bracket assignment into existing variables
+can end just before the closing brace. C++ raw strings preserve their text
+through translation, including embedded quotes, newlines, and tokens such as
+`#line`.
+
 ## Implicit `solve`
 
 If `main.ecpp` does not define `void solve() { ... }`, the whole file is
@@ -1019,10 +1170,13 @@ n = int(input())
 print(twice(n))
 ```
 
-The preamble provides a factorial table through `fac`, configured as
-`Fac(1.2e7)` for `mint`. Its storage is lazy: an unused `fac` allocates no
-table, and `fac.f(n)` or `fac.c(n, r)` extends it only through `n`. Use
-`fac.f(n)` for `n!` and `fac.c(n, r)` for the binomial coefficient.
+The preamble provides a lazy factorial table through `fac`, configured as
+`Fac(1.2e7)` for `mint`. Use `fac.f(n)` for `n!` and `fac.c(n,r)` for the
+binomial coefficient. The first combination query builds a private inverse
+factorial cache, which grows as needed. A cache extension computes one
+modular inverse. Once the requested range is cached, `fac.c(n,r)` uses two
+multiplications and takes O(1). A call to `fac.f(n)` alone only grows the
+factorial table.
 
 ```cpp
 print(fac.f(n), fac.c(n, r))
@@ -1052,31 +1206,3 @@ A list of three or more types defines a tuple.
 Only one separator is allowed, and it cannot be combined with an explicit
 `void solve()` definition. The VS Code grammar highlights the separator in
 red so the global/body boundary remains visible.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
