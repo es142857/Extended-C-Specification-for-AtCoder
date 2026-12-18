@@ -13,7 +13,7 @@ if mode == "append":
     command = command.replace("\n", r"\n")
     line = f"{date:%Y/%m/%d} {date.hour}:{date:%M:%S} {command}"
     if verdict:
-        line += f" -> {verdict}"
+        line += f" {verdict}"
     try:
         fd = os.open(path, os.O_WRONLY | os.O_APPEND)
         with os.fdopen(fd, "w", encoding="utf-8") as file:

@@ -126,19 +126,21 @@ failure marker.
 ```
 
 Compilation or transpilation failures are reported as `[CE]` once for the
-entire build. Executed cases are counted in the order AC, WA, TLE, RE.
+entire build. On CE, `out.txt` is overwritten with a single line containing
+`[CE]`, without any `-` separators. Executed cases are counted in the order
+AC, WA, TLE, RE.
 Automatic submission copying occurs only when all cases receive AC.
 
 ### Command logging
 
 Recording is disabled until `record` is run. The private local
 `~/competitive/log.txt` records completed terminal commands with timestamps.
-For `b`, the verdict summary is appended to the command.
+For `b`, the verdict summary follows the command, separated by a space.
 
 ```text
 2026/12/18 8:15:32 a
-2026/12/18 8:16:45 b -> [AC] x 2, [WA] x 4, [TLE] x 1, [RE] x 1
-2026/12/18 8:17:20 b -> [CE]
+2026/12/18 8:16:45 b [AC] x 2, [WA] x 4, [TLE] x 1, [RE] x 1
+2026/12/18 8:17:20 b [CE]
 2026/12/18 9:32:11 c
 ```
 
@@ -162,6 +164,10 @@ The output mode is known during transpilation, so the `LOCAL`/
 `ONLINE_JUDGE` branches are folded completely: local output contains only the
 test harness, submission output contains only `solve()`, and no generated file
 contains `constexpr bool local`.
+Submission generation removes runtime `assert(...)`, `debug(...)`, and
+`debug_(...)` calls, including both debug function definitions. It defines
+`NDEBUG` to disable runtime assertions in included ACL headers. Compile-time
+`static_assert` checks are preserved. Local builds retain runtime diagnostics.
 Submission-only GCC optimization pragmas are emitted as two `_Pragma`
 operators at the start of the compact template-code line; the remaining
 `#include<bits/stdc++.h>` directive stays on its required separate line.
@@ -565,8 +571,11 @@ large = values.filter(th >= 4)
 
 For a `vec` or `str`, negative indices count from the end. `a[-1]` refers
 to the last element and `a[-len(a)]` to the first. The same indices work
-for assignments and nested subscripts. An index outside the valid range
-throws `std::out_of_range`.
+for assignments and nested subscripts. In local builds, an index outside the
+valid range throws `std::out_of_range` with the original ECPP filename and
+line number, for example `main.ecpp:3: sequence index out of range`.
+Submission builds omit the bounds check and location reporting. Valid negative
+indices use the same indexing behavior in both modes.
 
 ```cpp
 a = vec{10, 20, 30}

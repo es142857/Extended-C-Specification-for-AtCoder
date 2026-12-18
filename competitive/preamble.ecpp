@@ -22,6 +22,10 @@ template<class T>inline constexpr bool __ecpp_py_index=false;
 template<class T,class A>inline constexpr bool __ecpp_py_index<vector<T,A>> =true;
 template<class T>struct __ecpp_index_ref{
     T&& value;
+#ifdef LOCAL
+    source_location loc;
+#else
+#endif
     template<class I>requires requires(T&& v,I&& i){forward<T>(v)[forward<I>(i)];}
     constexpr decltype(auto)operator[](I&& i){
         using R=remove_cvref_t<T>;
@@ -29,12 +33,19 @@ template<class T>struct __ecpp_index_ref{
             auto n=value.size();
             unsigned __int128 index=i;
             if constexpr(is_signed_v<remove_cvref_t<I>>)if(i<0)index=(__int128)i+n;
-            if(index>=n)throw out_of_range("sequence index out of range");
+#ifdef LOCAL
+            if(index>=n)throw out_of_range(string(loc.file_name())+":"+to_string(loc.line())+": sequence index out of range");
+#else
+#endif
             return forward<T>(value)[(size_t)index];
         }else return forward<T>(value)[forward<I>(i)];
     }
 };
+#ifdef LOCAL
+template<class T>constexpr auto __ecpp_subscript(T&& v,source_location loc=source_location::current()){return __ecpp_index_ref<T>{forward<T>(v),loc};}
+#else
 template<class T>constexpr auto __ecpp_subscript(T&& v){return __ecpp_index_ref<T>{forward<T>(v)};}
+#endif
 
 template<class F>struct __Y{F f;template<class...A>decltype(auto)operator()(A&&...a){return f(f,forward<A>(a)...);}};template<class F>__Y(F)->__Y<F>;template<class A,class B>ostream&operator<<(ostream&o,const pair<A,B>&p){return o<<p.first<<' '<<p.second;}
 template<class A,class B>requires (std::is_arithmetic_v<A>&&std::is_arithmetic_v<B>)

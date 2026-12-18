@@ -2055,7 +2055,7 @@ def translate_nonloop_macros(source: str) -> str:
     tokens = {
         "elif": "else if",
         "exit": "return",
-        "kill": '{debug("killed");assert(0);}',
+        "kill": '{debug("killed");abort();}',
         "Seg": "segtree_<S,[](S a,S b){return op(a,b);}>",
         "LazySeg": (
             "lazysegtree_<S,[](S a,S b){return op(a,b);},F,"
@@ -4399,11 +4399,43 @@ def specialize_local_mode(source: str, judge: bool | None) -> str:
         source = re.sub(
             r"template<class T,class\.\.\.Ts>void debug_\([^{}]*\)\{[^{}]*\}"
             r"template<class T,class\.\.\.Ts>void debug\([^{}]*\)\{[^{}]*\}",
-            "template<class...T>void debug_(T&&...){}template<class...T>void debug(T&&...){}",
+            "",
             source,
             count=1,
         )
     return source
+
+
+def remove_submission_diagnostics(source: str) -> str:
+    """Remove runtime assertions and debug calls from submitted code."""
+    mask = code_mask(source)
+    edits = []
+    covered = -1
+    for match in re.finditer(r"(?<![\w.:>])(?:assert|debug_?)[ \t]*\(", source):
+        if not mask[match.start()] or match.start() < covered:
+            continue
+        start = match.start()
+        end = find_closing_paren(source, match.end() - 1, mask) + 1
+        before = start - 1
+        after = end
+        while before >= 0 and source[before].isspace():
+            before -= 1
+        while after < len(source) and source[after].isspace():
+            after += 1
+        if after < len(source) and source[after] == ",":
+            end = after + 1
+        elif before >= 0 and source[before] == ",":
+            start = before
+        elif (after < len(source) and source[after] == ";"
+              and before >= 0 and source[before] in "{}"):
+            # A block boundary permits dropping the entire statement.
+            end = after + 1
+        edits.append((start, end))
+        covered = end
+    for start, end in reversed(edits):
+        source = source[:start] + source[end:]
+    # Disable assertions in externally included ACL headers.
+    return "#define NDEBUG\n" + source
 
 
 def original_source_comment(source: str) -> str:
@@ -4566,6 +4598,8 @@ def translate(
         + translated["main.ecpp"].rstrip()
         + "\n"
     )
+    if judge_mode is False:
+        generated = remove_submission_diagnostics(generated)
     if not include_line_directives:
         mask = code_mask(generated)
         generated = re.sub(
