@@ -3,6 +3,10 @@
     "injectionSelector": "L:source.cpp -comment -string",
     "patterns": [
         {
+            "name": "keyword.control.if.cpp",
+            "match": "(?<![\\w.:>])elif\\b"
+        },
+        {
             "name": "invalid.illegal.solve-separator.ecpp",
             "match": "^[ \\t]*---[ \\t]*$"
         },

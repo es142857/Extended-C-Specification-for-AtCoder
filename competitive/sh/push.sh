@@ -32,6 +32,7 @@ checkout="$scratch/checkout"
 cd "$checkout"
 shopt -s nullglob
 source_paths=("$live/README-Extended-Cpp.md" "$live/.bashrc" "$live/judge.py" "$live/preamble.ecpp"
+              "$live/vscode/extended-cpp.injection.json"
               "$live"/sh/*.sh "$live"/sh/*.py)
 for source_path in "${source_paths[@]}"; do
     path="competitive/${source_path#"$live/"}"
@@ -47,6 +48,10 @@ for source_path in "${source_paths[@]}"; do
     /usr/bin/cp -- "$source_path" "$path"
     git add -- "$path"
 done
+
+# Remove previously published contest files from the remote checkout.
+git rm --ignore-unmatch -- competitive/generator.py competitive/expected_out.txt \
+    competitive/copier.txt competitive/main.ecpp competitive/out.txt competitive/in.txt
 
 if git diff --cached --quiet; then
     echo 'No changes to push.'
