@@ -2,11 +2,11 @@
 
 `main.ecpp` is the only file normally edited. Running `b` performs:
 
-1. If `copier.txt` is empty, read text from the Windows clipboard. Wait 0.1 seconds, then convert `copier.txt` to `in.txt` and `expected_out.txt`.
+1. If `copier.txt` is empty, read text from the Windows clipboard. Wait 0.1 seconds, then convert `copier.txt` to `in.txt`, `expected_out.txt`, and temporary per-case input/output files.
 2. `preamble.ecpp` + `main.ecpp` -> `main.cpp`
 3. `main.cpp` -> `a.out`
-4. `a.out < in.txt` -> `out.txt`
-5. `judge.py` -> the original `[AC]` / `[WA]` result UI
+4. Run `a.out` independently for each testcase and write its output or failure marker to `out.txt`.
+5. `judge.py` -> per-case verdicts and aggregate `[AC]`, `[WA]`, `[TLE]`, and `[RE]` counts.
 6. on a full `[AC]`, `c` -> generate and copy temporary submission C++
 
 ## Commands
@@ -32,6 +32,10 @@
 - `c`: generate and copy the `<atcoder/all>` submission, then immediately
   delete `main_temporary.cpp`
 - `c -a`: generate and copy the self-contained embedded-ACL submission
+- `record`: enable command logging to `~/competitive/log.txt`
+- `unrecord`: stop recording and delete the log file
+- `log [hours]`: display the last four hours of recorded commands by default.
+  A fractional duration such as `log 2.5` displays the last 2.5 hours.
 
 | Previous ECPP command | Current command |
 | --- | --- |
@@ -75,9 +79,74 @@ At the start of `b`, text in the Windows clipboard is copied to `copier.txt`
 only when `copier.txt` is empty. Existing file contents always take priority;
 if both are empty or the clipboard has no text, the file stays empty.
 
-In `copier.txt`, put the combined input first, followed by each case's expected
-output, using a line containing only `-` between blocks. The local runner and
-`judge.py` use the same separator in `out.txt` and `expected_out.txt`.
+### Testcase input and execution
+
+The Tampermonkey `Ctrl+D` shortcut and All Copy button copy all sample inputs
+first, followed by all sample outputs in the same order. Each block is separated
+by a line containing only `-`. For two cases, `copier.txt` has this layout.
+
+```text
+1
+2
+-
+3
+4
+-
+3
+-
+7
+```
+
+The first half of the blocks contains the inputs, and the second half contains
+their corresponding expected outputs. Each input can span multiple lines.
+Python determines the testcase count automatically and writes the combined
+input, prefixed with its testcase count, to `in.txt`. It writes the expected
+output blocks to `expected_out.txt` with the existing `-` delimiters.
+
+For local judging, Python saves each input and expected output in a temporary
+directory and runs the compiled executable separately for each testcase.
+Each execution receives a single-case input and has its own time limit.
+A timeout or runtime error does not interrupt subsequent cases. The directory
+is deleted when `b` finishes. Manually prepared combined `in.txt` files can
+still be used when `copier.txt` is empty, although recovery after a failure
+requires the remaining case boundaries to be identifiable.
+
+`out.txt` retains the normal separator format. AC and WA cases contain the
+program's actual output. TLE and RE cases contain their corresponding
+failure marker.
+
+```text
+-
+3
+-
+[RE]
+-
+7
+-
+```
+
+Compilation or transpilation failures are reported as `[CE]` once for the
+entire build. Executed cases are counted in the order AC, WA, TLE, RE.
+Automatic submission copying occurs only when all cases receive AC.
+
+### Command logging
+
+Recording is disabled until `record` is run. The private local
+`~/competitive/log.txt` records completed terminal commands with timestamps.
+For `b`, the verdict summary is appended to the command.
+
+```text
+2026/12/18 8:15:32 a
+2026/12/18 8:16:45 b -> [AC] x 2, [WA] x 4, [TLE] x 1, [RE] x 1
+2026/12/18 8:17:20 b -> [CE]
+2026/12/18 9:32:11 c
+```
+
+Use `log` to display the last four hours or `log 2.5` for the last 2.5 hours.
+`unrecord` stops recording and deletes the log. The log is excluded from
+GitHub publishing.
+
+### Generated C++
 
 `main.cpp` omits the source comments and retains `#line` mappings for local
 compiler diagnostics. Temporary `main_temporary.cpp` starts with one comment

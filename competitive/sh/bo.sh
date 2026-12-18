@@ -29,6 +29,7 @@ done
 cd "$ROOT"
 
 spinner_pid=""
+case_dir=$(mktemp -d)
 
 cleanup_spinner() {
     if [[ -n "$spinner_pid" ]]; then
@@ -41,6 +42,7 @@ cleanup_spinner() {
 cleanup() {
     cleanup_spinner
     rm -f -- "$ROOT/a.out"
+    rm -rf -- "$case_dir"
 }
 
 trap cleanup EXIT
@@ -58,8 +60,18 @@ if [[ ! -s copier.txt ]]; then
 fi
 
 sleep 0.1
-python3 sh/copier.py copier.txt in.txt expected_out.txt
-python3 sh/ecpp.py --judge preamble.ecpp main.ecpp main.cpp >/dev/null
+python3 sh/copier.py copier.txt in.txt expected_out.txt --case-dir "$case_dir"
+record_verdict() {
+    if [[ -n ${ECPP_RECORD_VERDICT:-} ]]; then
+        printf '%s' "$1" > "$ECPP_RECORD_VERDICT"
+    fi
+}
+if ! python3 sh/ecpp.py --judge preamble.ecpp main.ecpp main.cpp >/dev/null; then
+    printf '[CE]\n' > out.txt
+    record_verdict '[CE]'
+    printf '[CE]\n' >&2
+    exit 1
+fi
 
 if [[ "$MODE" == "translate" ]]; then
     exit 0
@@ -89,7 +101,9 @@ set -e
 cleanup_spinner
 
 if [[ $compile_status -ne 0 ]]; then
-    printf "\rCompile failed.          \n"
+    printf '[CE]\n' > out.txt
+    record_verdict '[CE]'
+    printf "\rCompile failed.          \n[CE]\n"
     exit "$compile_status"
 fi
 
@@ -101,6 +115,9 @@ run_solution() {
     ECPP_TIME_LIMIT="$limit" ./a.out || status=$?
     if [[ "$status" -eq 124 ]]; then
         printf '[TLE] Time limit: %s s per testcase\n' "$limit" >&2
+        record_verdict '[TLE] x 1'
+    elif [[ "$status" -ne 0 ]]; then
+        record_verdict '[RE] x 1'
     fi
     return "$status"
 }
@@ -127,15 +144,18 @@ sleep 0.2
 echo "======================="
 
 : > out.txt
-run_solution < in.txt > out.txt
-
 if [[ -f judge.py ]]; then
-    if python3 judge.py; then
+    if python3 judge.py --run "${TIME_LIMIT:-2}" --cases "$case_dir"; then
         copy_args=()
         if $EMBED_ACL; then copy_args+=(-a); fi
         if [[ -n "$TIME_LIMIT" ]]; then copy_args+=("$TIME_LIMIT"); fi
         "$ROOT/sh/cp.sh" "${copy_args[@]}"
-    elif [[ -n "$TIME_LIMIT" ]]; then
-        exit 1
+    else
+        judge_status=$?
+        if [[ "$judge_status" -ne 1 || -n "$TIME_LIMIT" ]]; then
+            exit "$judge_status"
+        fi
     fi
+else
+    run_solution < in.txt > out.txt
 fi

@@ -620,7 +620,7 @@ auto set_deadline=[](double seconds) {
         _Exit(1);
     }
 };
-const char* setting=getenv("ECPP_TIME_LIMIT");double limit=setting?strtod(setting,nullptr):0;if(limit>0)signal(SIGALRM,[](int){_Exit(124);});int t;cin>>t;bool safe=true;print("-");rep(i,t){debug_(" ","","Processing testcase ");debug_(" ","",i+1);debug("...");auto start=time();if(limit>0)set_deadline(limit);solve();if(limit>0)set_deadline(0);auto end=time();ld diff=chrono::duration_cast<chrono::nanoseconds>(end-start).count();diff*=1e-6;if(diff>0.9*(limit>0?1000*limit:TL))safe=false;debug_(" ","","  time taken: ");debug_(" ","",(int)diff);debug("ms");print("-");}debug("==========================");debug("Code execution successful!");if(!safe)debug("Warning: potential TLE");str s;if(cin>>s)throw runtime_error("Input not finished!");
+const char* setting=getenv("ECPP_TIME_LIMIT");double limit=setting?strtod(setting,nullptr):0;if(limit>0)signal(SIGALRM,[](int){_Exit(124);});int t;cin>>t;bool safe=true;print("-");rep(i,t){debug_(" ","","Processing testcase ");debug_(" ","",i+1);debug("...");auto start=time();if(limit>0)set_deadline(limit);solve();if(limit>0)set_deadline(0);auto end=time();ld diff=chrono::duration_cast<chrono::nanoseconds>(end-start).count();diff*=1e-6;if(diff>0.9*(limit>0?1000*limit:TL))safe=false;debug_(" ","","  time taken: ");debug_(" ","",(int)diff);debug("ms");print("-");cout.flush();}debug("==========================");debug("Code execution successful!");if(!safe)debug("Warning: potential TLE");str s;if(cin>>s)throw runtime_error("Input not finished!");
 #else
 solve();
 #endif
