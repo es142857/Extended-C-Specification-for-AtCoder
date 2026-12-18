@@ -14,10 +14,22 @@
 - `b`: translate, build, run, and judge; after `[AC]`, copy a submission that
   uses `#include<atcoder/all>`
 - `push ["message"]` clones GitHub's `main` branch into a temporary directory
-  and copies `README-Extended-Cpp.md`, `.bashrc`, `judge.py`, `preamble.ecpp`, and all
-  `sh/*.sh` and `sh/*.py` files from the WSL workspace. It stages those files
-  and removes the temporary checkout after success or failure. Git uses the
-  WSL user configuration for commit identity.
+  and copies the following files from the WSL workspace.
+  - `README-Extended-Cpp.md`
+  - `.bashrc`
+  - `judge.py`
+  - `preamble.ecpp`
+  - `vscode/extended-cpp.injection.json`
+  - All `sh/*.sh` and `sh/*.py` files
+
+  The command stages those files, removes previously tracked contest files
+  (`main.ecpp`, `main.cpp`, `generator.py`, `copier.txt`, `in.txt`,
+  `expected_out.txt`, and `out.txt`), and removes the previously tracked
+  `__pycache__/`, `ac-library/`, and `sh/__pycache__/` directories from the
+  Git checkout. The corresponding local workspace files are retained.
+  `log.txt` is excluded from publishing. The temporary checkout is removed
+  after success or failure. Git uses the WSL user configuration for commit
+  identity.
 - Local runs with `b` enforce a 2-second wall-clock limit per test case by
   default. A positive number in seconds, as in `b 3.0`, sets a custom limit.
 - Submission code includes a wall-clock timer only if `-t` (2 seconds) or an
