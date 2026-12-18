@@ -51,7 +51,7 @@ done
 
 # Remove previously published contest files from the remote checkout.
 git rm --ignore-unmatch -- competitive/generator.py competitive/expected_out.txt \
-    competitive/copier.txt competitive/main.ecpp competitive/out.txt competitive/in.txt
+    competitive/copier.txt competitive/main.ecpp competitive/main.cpp competitive/out.txt competitive/in.txt
 
 if git diff --cached --quiet; then
     echo 'No changes to push.'
