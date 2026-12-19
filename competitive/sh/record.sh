@@ -1,12 +1,10 @@
 # Bash interactive command recording.
 [[ $- == *i* ]] || return 0
-[[ ${__ecpp_record_loaded:-} == 1 ]] && return 0
-__ecpp_record_loaded=1
 __ecpp_record_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 __ecpp_record_file="$__ecpp_record_root/log.txt"
 
 record() {
-    (umask 077; touch -- "$__ecpp_record_file") || return
+    (umask 077; python3 "$__ecpp_record_root/sh/record_log.py" "$__ecpp_record_file" start) || return
     __ecpp_record_skip=1
     __ecpp_record_history_settings
 }
@@ -69,4 +67,7 @@ b() {
 }
 
 __ecpp_record_history_settings
-PROMPT_COMMAND=(__ecpp_record_prompt "${PROMPT_COMMAND[@]}")
+if [[ ${__ecpp_record_loaded:-} != 1 ]]; then
+    PROMPT_COMMAND=(__ecpp_record_prompt "${PROMPT_COMMAND[@]}")
+    __ecpp_record_loaded=1
+fi

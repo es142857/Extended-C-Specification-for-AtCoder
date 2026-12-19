@@ -2056,17 +2056,32 @@ def translate_nonloop_macros(source: str) -> str:
         "elif": "else if",
         "exit": "return",
         "kill": '{debug("killed");abort();}',
-        "Seg": "segtree_<S,[](S a,S b){return op(a,b);}>",
-        "LazySeg": (
+        "seg": "segtree_<S,[](S a,S b){return op(a,b);}>",
+        "lseg": (
             "lazysegtree_<S,[](S a,S b){return op(a,b);},F,"
             "[](F f,S x){return mapping(f,x);},"
             "[](F f,F g){return composition(f,g);}>"
         ),
     }
-    token_pattern = re.compile(r"\b(?:elif|exit|kill|Seg|LazySeg)\b")
+    token_pattern = re.compile(r"\b(?:elif|exit|kill)\b")
     for match in token_pattern.finditer(source):
         if mask[match.start()]:
             replacements.append((match.start(), match.end(), tokens[match.group()]))
+    # Lowercase constructor names can also be ordinary variable names,
+    # notably `seg=seg(n)`. Expand only constructors and typed declarations.
+    declaration_pattern = re.compile(
+        r"(?<![\w.:>])(?P<type>seg|lseg)[ \t]+(?P<var>[A-Za-z_]\w*)"
+        r"(?=[ \t]*(?:[({=;]|$))", re.MULTILINE
+    )
+    declared_variables = set()
+    for match in declaration_pattern.finditer(source):
+        if mask[match.start()]:
+            declared_variables.add(match.start("var"))
+            replacements.append((match.start("type"), match.end("type"), tokens[match.group("type")]))
+    constructor_pattern = re.compile(r"(?<![\w.:>])(?P<name>seg|lseg)(?=[ \t]*\()")
+    for match in constructor_pattern.finditer(source):
+        if mask[match.start()] and match.start() not in declared_variables:
+            replacements.append((match.start(), match.end(), tokens[match.group("name")]))
     call_aliases = {"min": "my_min", "max": "my_max", "popcnt": "__builtin_popcount"}
     call_pattern = re.compile(r"(?<![\w.:>])(?P<name>min|max|popcnt)[ \t]*\(")
     for match in call_pattern.finditer(source):
@@ -4406,7 +4421,7 @@ def specialize_local_mode(source: str, judge: bool | None) -> str:
     return source
 
 
-def remove_submission_diagnostics(source: str) -> str:
+def remove_submission_diagnostics(source: str, acl_include: bool) -> str:
     """Remove runtime assertions and debug calls from submitted code."""
     mask = code_mask(source)
     edits = []
@@ -4435,7 +4450,236 @@ def remove_submission_diagnostics(source: str) -> str:
     for start, end in reversed(edits):
         source = source[:start] + source[end:]
     # Disable assertions in externally included ACL headers.
-    return "#define NDEBUG\n" + source
+    return "#define NDEBUG\n" + source if acl_include else source
+
+
+
+def prune_submission_library(library: str, program: str, *,
+                             omit_unused_acl: bool = False) -> str | None:
+    """Conservatively retain declarations reachable by C++ identifier use.
+
+    Operators and unclassified declarations are roots. All overloads of a
+    reachable name are retained; namespaces retain their wrappers and are
+    visited individually.
+    """
+    tokens = expression_tokens(library)
+    values = [token[0] for token in tokens]
+    identifier = re.compile(r"[A-Za-z_]\w*\Z")
+    pairs = {}
+    stack = []
+    matching = {")": "(", "]": "[", "}": "{"}
+    for i, value in enumerate(values):
+        if value in matching.values():
+            stack.append(i)
+        elif value in matching:
+            if not stack or values[stack[-1]] != matching[value]:
+                return None if omit_unused_acl else library
+            pairs[stack.pop()] = i
+    if stack:
+        return None if omit_unused_acl else library
+    openings = {end: start for start, end in pairs.items()}
+
+    units = []
+    # ADL can invoke these names even when no corresponding token occurs in
+    # the program (structured bindings, range-for, standard algorithms).
+    implicit = {"main", "solve", "get", "begin", "end", "swap", "iter_swap",
+                "iter_move", "size", "data", "empty", "operator"}
+
+    def skip_templates(start, end):
+        while start + 1 < end and values[start:start + 2] == ["template", "<"]:
+            depth = 1
+            i = start + 2
+            while i < end and depth:
+                if values[i] in ("(", "[", "{") and i in pairs:
+                    i = pairs[i] + 1
+                    continue
+                depth += (values[i] == "<") - (values[i] == ">")
+                i += 1
+            if depth:
+                return end
+            start = i
+        return start
+
+    def declaration_name(start, end, brace):
+        head = skip_templates(start, end)
+        if head >= end:
+            return None
+        if values[head] in {"struct", "class", "union", "enum"}:
+            name = head + 1
+            if values[head] == "enum" and values[name] in {"class", "struct"}:
+                name += 1
+            if name < end and identifier.fullmatch(values[name]):
+                # A declarator after the closing brace may name a variable.
+                if brace is None or pairs[brace] + 2 == end:
+                    return values[name]
+            return None
+        if values[head] == "using":
+            if head + 2 < end and values[head + 2] == "=":
+                return values[head + 1]
+            return None
+        if values[head] == "requires":
+            return None
+        if "operator" in values[head:brace if brace is not None else end]:
+            return None
+        i = head
+        while i < (brace if brace is not None else end):
+            token = values[i]
+            if token == "=":
+                break
+            if token == "(" and i in pairs:
+                name = values[i - 1]
+                if (i > head and identifier.fullmatch(name)
+                        and name not in {"decltype", "alignas", "noexcept", "requires",
+                                         "__attribute__", "sizeof", "_Pragma"}):
+                    if brace is not None and pairs[i] < brace:
+                        return name
+                    break
+                i = pairs[i] + 1
+                continue
+            i += 1
+        # These library objects have no externally visible initialization
+        # effects other than construction of the object itself.
+        known_objects = {"Fac": "fac", "EcppArgCmp": "argcmp"}
+        for i in range(head, min(end - 1, head + 5)):
+            if known_objects.get(values[i]) == values[i + 1]:
+                return values[i + 1]
+        return None
+
+    def visit(start, end):
+        i = start
+        while i < end:
+            first = i
+            if values[i] == "":
+                i += 1
+                continue
+            if values[i] == "_Pragma" and i + 1 in pairs:
+                i = pairs[i + 1] + 1
+                continue
+            if values[i] == ";":
+                i += 1
+                continue
+            brace = None
+            while i < end:
+                value = values[i]
+                if value in ("(", "[") and i in pairs:
+                    i = pairs[i] + 1
+                    continue
+                if value == "{" and i in pairs:
+                    closing = pairs[i]
+                    if values[first] == "namespace" and "=" not in values[first:i]:
+                        if values[first + 1] in {"atcoder", "z"}:
+                            visit(i + 1, closing)
+                        else:
+                            words = {v for v in values[first:closing + 1] if identifier.fullmatch(v)}
+                            name = values[first + 1] if i == first + 2 else None
+                            units.append((tokens[first][1], tokens[closing][2], name, words))
+                        i = closing + 1
+                        break
+                    # A requires-expression may precede a function definition.
+                    if (i > first and values[i - 1] == "requires") or (
+                            i - 1 in openings and values[i - 1] == ")"
+                            and openings[i - 1] > first
+                            and values[openings[i - 1] - 1] == "requires"):
+                        i = closing + 1
+                        continue
+                    brace = i
+                    i = closing + 1
+                    if i < end and values[i] == ";":
+                        i += 1
+                    elif i < end and values[i] == ",":
+                        # Multiple declarators with braced initializers.
+                        continue
+                    elif values[skip_templates(first, i)] in {"struct", "class", "union", "enum"}:
+                        # Preserve a member or variable declared after the type.
+                        while i < end and values[i] != ";":
+                            if values[i] in ("(", "[", "{") and i in pairs:
+                                i = pairs[i] + 1
+                            else:
+                                i += 1
+                        if i < end:
+                            i += 1
+                    break
+                if value == ";":
+                    i += 1
+                    break
+                i += 1
+            if values[first] == "namespace" and brace is None and i > first and values[i - 1] == "}":
+                continue
+            if i <= first:
+                return
+            name = declaration_name(first, i, brace)
+            words = {v for v in values[first:i] if identifier.fullmatch(v)}
+            units.append((tokens[first][1], tokens[i - 1][2], name, words))
+
+    visit(0, len(tokens))
+    by_name = {}
+    for i, (_, _, name, _) in enumerate(units):
+        if name is not None:
+            by_name.setdefault(name, []).append(i)
+    needed = set()
+    pending = list(implicit)
+    for value, start, end in expression_tokens(program):
+        if identifier.fullmatch(value):
+            pending.append(value)
+        elif value == "":
+            directive = program[start:end]
+            if "##" in directive or directive.rstrip().endswith("\\"):
+                # Token pasting and macro continuations obscure dependencies.
+                return None if omit_unused_acl else library
+            if omit_unused_acl and re.match(r"\s*#\s*include\b", directive):
+                return None
+            pending.extend(re.findall(r"[A-Za-z_]\w*", directive))
+
+    if omit_unused_acl:
+        # ACL public entry points and the namespace used by the embedded ACL.
+        # Follow references backwards through the ECPP helpers so indirect
+        # usage (for example fac.c or Poly) also retains the embedded library.
+        acl_names = {
+            "atcoder", "modint", "modint998244353", "modint1000000007",
+            "static_modint", "dynamic_modint", "dsu", "fenwick_tree",
+            "segtree", "lazy_segtree", "mf_graph", "mcf_graph", "scc_graph",
+            "two_sat", "convolution", "convolution_ll", "suffix_array",
+            "lcp_array", "z_algorithm", "floor_sum", "pow_mod", "inv_mod",
+            "crt",
+        }
+        dependent = set()
+        changed = True
+        while changed:
+            changed = False
+            for i, (_, _, name, words) in enumerate(units):
+                if i not in dependent and acl_names.intersection(words):
+                    dependent.add(i)
+                    changed = True
+                    if name is not None:
+                        acl_names.add(name)
+        if (acl_names | {"mod"}).intersection(pending) or re.search(r"\b(?:z|internal)\s*::", program):
+            return None
+        # Keep every non-ACL definition, including local diagnostics.
+        # Preserve the original newline count for source locations.
+        for i in sorted(dependent, reverse=True):
+            start, end, _, _ = units[i]
+            library = library[:start] + "\n" * library[start:end].count("\n") + library[end:]
+        return library.replace("//__ACL_SLOT__", "")
+
+    for i, (_, _, name, words) in enumerate(units):
+        if name is None:
+            needed.add(i)
+            pending.extend(words)
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for i in by_name.get(name, ()):
+            if i not in needed:
+                needed.add(i)
+                pending.extend(units[i][3])
+    for i in range(len(units) - 1, -1, -1):
+        if i not in needed:
+            start, end, _, _ = units[i]
+            library = library[:start] + library[end:]
+    return library
 
 
 def original_source_comment(source: str) -> str:
@@ -4564,7 +4808,15 @@ def translate(
             type_names,
         ),
     }
-    if acl_include:
+    without_acl = None
+    if judge_mode is not None and embedded_acl is not None:
+        without_acl = prune_submission_library(
+            translated["preamble.ecpp"], translated["main.ecpp"],
+            omit_unused_acl=True,
+        )
+    if without_acl is not None:
+        translated["preamble.ecpp"] = without_acl
+    elif acl_include:
         header = "#include<bits/stdc++.h>"
         if header not in translated["preamble.ecpp"]:
             raise TranslationError("preamble.ecpp must include <bits/stdc++.h>")
@@ -4588,18 +4840,18 @@ def translate(
         if include_source_comment
         else ""
     )
+    library = translated["preamble.ecpp"].rstrip() + "\n" + make_dispatchers(extension_names) + "\n"
+    if judge_mode is False:
+        library = prune_submission_library(library, translated["main.ecpp"])
     generated = (
         '#line 1 "preamble.ecpp"\n'
-        + translated["preamble.ecpp"].rstrip()
-        + "\n"
-        + make_dispatchers(extension_names)
-        + "\n"
+        + library
         + '#line 1 "main.ecpp"\n'
         + translated["main.ecpp"].rstrip()
         + "\n"
     )
     if judge_mode is False:
-        generated = remove_submission_diagnostics(generated)
+        generated = remove_submission_diagnostics(generated, acl_include and without_acl is None)
     if not include_line_directives:
         mask = code_mask(generated)
         generated = re.sub(

@@ -2,6 +2,7 @@
     "scopeName": "extended-cpp.additional",
     "injectionSelector": "L:source.cpp -comment -string",
     "patterns": [
+        { "include": "#ecpp-types" },
         {
             "name": "keyword.control.if.cpp",
             "match": "(?<![\\w.:>])elif\\b"
@@ -66,6 +67,30 @@
         }
     ],
     "repository": {
+        "ecpp-types": {
+            "patterns": [
+                {
+                    "name": "storage.type.primitive.cpp storage.type.built-in.primitive.cpp",
+                    "match": "(?<![\\w.:>])(?:ll|ull|ui|ld|str|mint|EcppInput|EcppArgCmp|Fac|LCA|Line|Pnt|Poly|RConv|SPF)\\b"
+                },
+                {
+                    "name": "storage.type.primitive.cpp storage.type.built-in.primitive.cpp",
+                    "match": "(?<![\\w.:>])(?:seg|lseg|vec|uomap|uoset|stmap|stset|fen|pq|invpq|cumsum|cumsum2|imos|imos2|frac|per_dsu|wei_dsu|triplet|wavelet|wavelet_matrix|segtree_|lazysegtree_|segtree_add|segtree_prod|segtree_min|segtree_max)\\b(?=[ \\t]*[<({]|[ \\t]+[A-Za-z_]\\w*[ \\t]*(?:[({=;]|$))"
+                },
+                {
+                    "name": "storage.type.primitive.cpp storage.type.built-in.primitive.cpp",
+                    "match": "(?<![\\w.>])(?:map|set)\\b(?=[ \\t]*<)"
+                },
+                {
+                    "name": "storage.type.primitive.cpp storage.type.built-in.primitive.cpp",
+                    "match": "(?<![\\w.>])(?:vector|array|deque|queue|stack|priority_queue|list|forward_list|unordered_map|unordered_set|unordered_multimap|unordered_multiset|multimap|multiset|pair|tuple|optional|variant|bitset|function|complex|unique_ptr|shared_ptr|weak_ptr|string|wstring|string_view|span|valarray|initializer_list|dsu|fenwick_tree|segtree|lazy_segtree|mf_graph|mcf_graph|scc_graph|two_sat|static_modint|dynamic_modint|modint)\\b(?=[ \\t]*[<({]|[ \\t]+[A-Za-z_]\\w*[ \\t]*(?:[({=;]|$))"
+                },
+                {
+                    "name": "storage.type.primitive.cpp storage.type.built-in.primitive.cpp",
+                    "match": "(?<![\\w.>])(?:size_t|ptrdiff_t|(?:u?int(?:8|16|32|64)_t)|modint998244353|modint1000000007|__int128|__int128_t|__uint128_t)\\b"
+                }
+            ]
+        },
         "structured-binding": {
             "name": "meta.binding.structured.ecpp",
             "begin": "\\[",
@@ -103,6 +128,7 @@
         "list-content": {
             "patterns": [
                 { "include": "#nested-square-brackets" },
+                { "include": "#ecpp-types" },
                 {
                     "name": "string.quoted.double.cpp",
                     "begin": "\"",

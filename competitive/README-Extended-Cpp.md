@@ -12,7 +12,7 @@
 ## Commands
 
 - `b`: translate, build, run, and judge; after `[AC]`, copy a submission that
-  uses `#include<atcoder/all>`
+  uses `#include<atcoder/all>` when ACL is required
 - `push ["message"]` clones GitHub's `main` branch into a temporary directory
   and copies the following files from the WSL workspace.
   - `README-Extended-Cpp.md`
@@ -36,17 +36,17 @@
   explicit number of seconds was given to `b` or `c`. Both commands accept
   `-a` alongside the limit. `c` generates and copies the submission directly.
 - `b -a`: run the same local test and, after `[AC]`, copy a self-contained
-  submission with the minified ACL embedded
+  submission with the minified ACL embedded when required
 - `b translate`: generate the local `main.cpp` only. `b build` also
   compiles it, and `b term` runs the compiled program using terminal input.
 - `a`: clear contest working files, then clear the terminal without a
   completion message
-- `c`: generate and copy the `<atcoder/all>` submission, then immediately
+- `c`: generate and copy the submission using external ACL when required, then immediately
   delete `main_temporary.cpp`
-- `c -a`: generate and copy the self-contained embedded-ACL submission
+- `c -a`: generate and copy a self-contained submission, embedding ACL when required
 - `record`: enable command logging to `~/competitive/log.txt`
 - `unrecord`: stop recording and delete the log file
-- `log [hours]`: display the last four hours of recorded commands by default.
+- `log [hours]`: display commands since the most recent `record` by default.
   A fractional duration such as `log 2.5` displays the last 2.5 hours.
 
 | Previous ECPP command | Current command |
@@ -148,15 +148,19 @@ Automatic submission copying occurs only when all cases receive AC.
 Recording is disabled until `record` is run. The private local
 `~/competitive/log.txt` records completed terminal commands with timestamps.
 For `b`, the verdict summary follows the command, separated by a space.
+The displayed timestamps use 24-hour `HH:MM:SS` format, with each component
+zero-padded to two digits. Dates are retained internally for time filtering.
 
 ```text
-2026/12/18 8:15:32 a
-2026/12/18 8:16:45 b [AC] x 2, [WA] x 4, [TLE] x 1, [RE] x 1
-2026/12/18 8:17:20 b [CE]
-2026/12/18 9:32:11 c
+08:15:32 a
+08:16:45 b [AC] x 2, [WA] x 4, [TLE] x 1, [RE] x 1
+08:17:20 b [CE]
+09:32:11 c
 ```
 
-Use `log` to display the last four hours or `log 2.5` for the last 2.5 hours.
+Use `log` to display commands since the most recent `record`, or `log 2.5`
+to display commands in the last 2.5 hours. Running `record` again starts a
+new display session while preserving prior recorded entries for time filtering.
 `unrecord` stops recording and deletes the log. The log is excluded from
 GitHub publishing.
 
@@ -178,7 +182,8 @@ test harness, submission output contains only `solve()`, and no generated file
 contains `constexpr bool local`.
 Submission generation removes runtime `assert(...)`, `debug(...)`, and
 `debug_(...)` calls, including both debug function definitions. It defines
-`NDEBUG` to disable runtime assertions in included ACL headers. Compile-time
+`NDEBUG` only when using the external ACL headers to disable their runtime
+assertions. Compile-time
 `static_assert` checks are preserved. Local builds retain runtime diagnostics.
 Submission-only GCC optimization pragmas are emitted as two `_Pragma`
 operators at the start of the compact template-code line; the remaining
@@ -187,13 +192,31 @@ Generated C++ ends at its final non-whitespace character without a trailing
 newline.
 
 `preamble.ecpp` stores a complete expanded and minified `atcoder/all`
-dependency tree in a raw block. Local `main.cpp` always uses this block, so
-local compilation does not require an ACL installation or an `ac-library`
-directory. Normal submission generation (`b`/`c`) replaces the raw block
-with `#include<atcoder/all>`. The `-a` variants instead emit the raw block and
-produce a self-contained submission for judges without ACL. The embedded
-copy has no ACL include guards, comments, duplicate dependencies, or redundant
-standard-library includes; GNU C++23 conditional branches are already selected.
+dependency tree in a raw block. The transpiler detects direct and indirect ACL
+dependencies, including ECPP helpers such as `mint`, `fac`, and `Poly`.
+Local `main.cpp` embeds ACL when required, so local compilation does not need
+an ACL installation or an `ac-library` directory.
+
+For submissions requiring ACL, normal generation (`b`/`c`) uses
+`#include<atcoder/all>` and `#define NDEBUG`. The `-a` variants embed
+the necessary ACL code in a self-contained submission and omit `NDEBUG`.
+When ACL is unused, both local and submission generation omit ACL and
+its dependent helper definitions. The submission also omits both
+`#include<atcoder/all>` and `#define NDEBUG` in this case. Independent
+ECPP structures such as `seg` can operate without ACL.
+
+The embedded copy has no ACL include guards, comments, duplicate dependencies,
+or redundant standard-library includes; GNU C++23 conditional branches are
+already selected.
+
+After translating the main program, submission generation analyzes references
+to library functions, structures, type aliases, namespace members, and
+dispatchers, retaining their transitive dependencies and removing
+unreachable declarations from the generated library, including embedded ACL
+definitions. The analysis is conservative: overloads sharing a name,
+implicitly callable operators, and declarations with uncertain usage are
+retained. Local generation keeps the ordinary ECPP library and its diagnostics,
+except for unused ACL-related definitions.
 
 Generated ordinary C++ is compacted lexically: whitespace remains only where
 removing it would merge or change tokens. Long translator-only `__ecpp_*`
@@ -212,7 +235,7 @@ spelled-out `long long` type. Module API names are not shortened.
 
 ECPP shorthands formerly implemented as macros are expanded by the transpiler:
 `min`, `max`, `kill`, `stf`, `elif`, `finish`, every `rep`/`range` variant,
-`subset`, `Seg`, `LazySeg`, and `all`. Loop bounds and steps, including the hidden
+`subset`, `seg`, `lseg`, and `all`. Loop bounds and steps, including the hidden
 bound of `rep(count)`, are stored once before iteration. `stf(expression)` also
 captures its callable after evaluating the expression once. `all(expression)`
 wraps its containing function call in an immediate lambda, evaluates the range
@@ -228,7 +251,7 @@ The bare ECPP statement `exit` is highlighted with the same return-control
 scope as `return` and transpiles to `return`. Function-call forms such as
 `exit(0)` are not part of this shorthand.
 
-`elif(condition)` uses the same keyword scope as `else` and expands to
+`elif(condition)` uses the same keyword scope as `if` and expands to
 `else if(condition)`. In a WSL workspace, the installed VS Code extension
 uses the WSL copy of `vscode/extended-cpp.injection.json`. Reload the editor
 window after changing the grammar.
@@ -248,6 +271,17 @@ immediately inside a block after `{`.
 Matching begins at the indentation itself, so the base grammar cannot win the
 same-position match inside a `{ ... }` block and leak a false lambda state into
 following lines. The next statement starts with a fresh highlighting state.
+
+The grammar highlights ECPP type aliases and library types, including
+`ll`, `ull`, `ld`, `str`, `mint`, `vec`, `pq`, `invpq`,
+`seg`, `lseg`, `imos`, `wavelet`, and `LCA`, using the C++ type scope.
+Standard container types are also recognized. Context-sensitive rules
+distinguish type and constructor uses from ordinary variables and methods,
+such as the left-hand `seg` in `seg = seg(n)` or the function `map(f,a)`.
+
+The local workspace settings in `.vscode/settings.json` set the foreground
+color for C++ type names, including ECPP aliases, to `#63c2ac` through
+TextMate and semantic token color rules.
 
 ## Extension method syntax
 
@@ -356,13 +390,11 @@ priority_queue<pair<ll,int>,vector<pair<ll,int>,greater<>>> q
 
 ## Casts and input
 
-ECPP keeps C++ streams unsynchronized with C standard I/O. Integer reads
-through `int(input())` and `ll(input())` parse directly from the buffer shared
-with `cin` when the full token is available. Reads that cross a buffer boundary
-use the stream-based parser. With default decimal formatting, `print(a, b, ...)`
-for `int` and `ll` values writes directly to the buffer shared with `cout`.
-Mixed-type output and custom formatting use the stream path. Use
-`cout.flush()` when output must be visible before the next input.
+ECPP uses standard C++ `cin` and `cout` for input and output.
+It initializes the streams with `ios::sync_with_stdio(false)` and
+`cin.tie(nullptr)`. All input functions and `print` use the standard
+stream operators. Use `cout.flush()` when output must be visible before
+the next input.
 
 Ordinary double-quoted literals are automatically `str` values. For example,
 `"abc"` is translated as `(str("abc"))`; an explicit `str("abc")` remains
@@ -419,13 +451,16 @@ doubled = map(twice, iota(5))
 This also lets overloaded function names such as `stoi` be written directly
 when they accept the vector's element type.
 
-In the function position of `map`, `int` and `ll` use `stoi` and `stoll`.
+In the function position of `map`, `int` and `ll` use `stoi` and `stoll`
+for string vectors. The direct forms `map(int, input(n))` and
+`map(ll, input(n))` read numerical vectors using standard stream extraction
+without intermediate strings.
 `map(mint, input(n))` converts the input tokens to a `vec<mint>`. Use
 `mint(input())` to read a single modular integer.
 
 ```cpp
-numbers = map(int, input(n))       // map(stoi, input(n))
-large = map(ll, input(n))          // map(stoll, input(n))
+numbers = map(int, input(n))       // vec<int>
+large = map(ll, input(n))          // vec<ll>
 modular = map(mint, input(n))
 ```
 
@@ -722,14 +757,14 @@ vertices are connected, and `{false, S{}}` otherwise. It also provides
 ## Segment trees
 
 `segtree_<S, op>` provides the ACL segment-tree interface without requiring
-an identity function template argument. The `Seg` macro wraps `op` in a
+an identity function template argument. The `seg` constructor shorthand wraps `op` in a
 concrete `S`-typed callable, so both typed and inferred function parameters
 work when `S` and `op` are in scope:
 
 ```cpp
 using S = int
 S op(a, b) { max(a, b) }
-Seg seg(values)
+seg = seg(values)
 ```
 
 It supports construction from a size or vector, `set`, `get`, `prod`,
@@ -738,11 +773,25 @@ actual elements with `S{}`; an empty product also returns `S{}`. Padded tree
 nodes are represented internally without injecting `S{}` into `op`.
 
 `lazysegtree_<S, op, F, mapping, composition>` similarly omits both `e` and
-`id`. `LazySeg` wraps all three operations in concrete `S`/`F`-typed
+`id`. `lseg` wraps all three operations in concrete `S`/`F`-typed
 callables, including when their parameters omit `auto`. It supports the
 same queries plus point and range `apply`. Pending actions are stored as
 optional values, so `F` does not need a distinguished identity value.
 `composition(f, g)` follows ACL order: apply `g` first, then `f`.
+
+```cpp
+using S = ll
+using F = ll
+op(a, b) { max(a, b) }
+mapping(f, x) { f + x }
+composition(f, g) { f + g }
+---
+lseg = lseg(n)
+lseg.apply(0, n, 2ll)
+```
+
+Both constructor shorthands allow variables with the same names,
+as in `seg = seg(n)` and `lseg = lseg(n)`.
 
 ## Fenwick trees
 
