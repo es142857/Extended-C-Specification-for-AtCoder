@@ -32,7 +32,7 @@ checkout="$scratch/checkout"
 cd "$checkout"
 shopt -s nullglob
 source_paths=("$live/README-Extended-Cpp.md" "$live/.bashrc" "$live/judge.py" "$live/preamble.ecpp"
-              "$live/vscode/extended-cpp.injection.json"
+              "$live/vscode/extended-cpp.injection.json" "$live/.vscode/settings.json"
               "$live"/sh/*.sh "$live"/sh/*.py)
 for source_path in "${source_paths[@]}"; do
     path="competitive/${source_path#"$live/"}"

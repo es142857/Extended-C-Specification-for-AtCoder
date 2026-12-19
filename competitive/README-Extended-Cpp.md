@@ -20,6 +20,7 @@
   - `judge.py`
   - `preamble.ecpp`
   - `vscode/extended-cpp.injection.json`
+  - `.vscode/settings.json`
   - All `sh/*.sh` and `sh/*.py` files
 
   The command stages those files, removes previously tracked contest files

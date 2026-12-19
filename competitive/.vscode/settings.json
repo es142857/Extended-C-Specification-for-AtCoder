@@ -1,0 +1,61 @@
+{
+    "files.associations": {
+        "*.ecpp": "cpp"
+    },
+    "workbench.editor.showIcons": true,
+    "workbench.iconTheme": "extended-cpp-seti",
+    "C_Cpp.default.cppStandard": "gnu++23",
+    "C_Cpp.default.includePath": [
+        "${workspaceFolder}/**",
+        "${workspaceFolder}/ac-library"
+    ],
+    "editor.tokenColorCustomizations": {
+        "textMateRules": [
+            {
+                "scope": [
+                    "source.cpp storage.type.built-in",
+                    "source.cpp storage.type.primitive",
+                    "source.cpp storage.type.integral",
+                    "source.cpp storage.type.cpp",
+                    "source.cpp storage.type.decltype",
+                    "source.cpp entity.name.type",
+                    "source.cpp support.type",
+                    "source.cpp storage.type.built-in.primitive.cpp",
+                    "source.cpp storage.type.primitive.cpp",
+                    "source.cpp storage.type.built-in.cpp",
+                    "source.cpp storage.type.decltype.cpp",
+                    "source.cpp entity.name.type.cpp",
+                    "source.cpp entity.name.type.alias.cpp",
+                    "source.cpp entity.name.type.class.cpp",
+                    "source.cpp entity.name.type.class.parameter.cpp",
+                    "source.cpp entity.name.type.constructor.cpp",
+                    "source.cpp entity.name.type.destructor.cpp",
+                    "source.cpp entity.name.type.enum.cpp",
+                    "source.cpp entity.name.type.enum.parameter.cpp",
+                    "source.cpp entity.name.type.parameter.cpp",
+                    "source.cpp entity.name.type.pointer.function.cpp",
+                    "source.cpp entity.name.type.struct.cpp",
+                    "source.cpp entity.name.type.struct.parameter.cpp",
+                    "source.cpp entity.name.type.template.cpp",
+                    "source.cpp entity.name.type.union.cpp",
+                    "source.cpp entity.name.type.union.parameter.cpp"
+                ],
+                "settings": {
+                    "foreground": "#63c2ac"
+                }
+            }
+        ]
+    },
+    "editor.semanticTokenColorCustomizations": {
+        "rules": {
+            "type:cpp": "#63c2ac",
+            "class:cpp": "#63c2ac",
+            "struct:cpp": "#63c2ac",
+            "enum:cpp": "#63c2ac",
+            "interface:cpp": "#63c2ac",
+            "typeParameter:cpp": "#63c2ac",
+            "typeAlias:cpp": "#63c2ac",
+            "templateType:cpp": "#63c2ac"
+        }
+    }
+}
